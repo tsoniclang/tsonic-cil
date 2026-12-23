@@ -1,0 +1,177 @@
+# 1. Values
+
+[Index](README.md) · [Loans and releases](02-loans-and-releases.md) · [Measurements](measurements.md)
+
+`layout` answers for each closed type which .NET type it is, how large it is and where it has references. The answer is the same everywhere in the program.
+
+## 1. Files
+
+| File in `src/layout` | Owns | Excludes |
+| --- | --- | --- |
+| size *(not written yet)* | bytes and alignment of a type, and at which offsets it has references | the choice of a form |
+| shape *(not written yet)* | the .NET type of every closed type. The only file that maps a type. | how it is lent |
+| array *(not written yet)* | whether a fixed array stands in place | |
+| absence *(not written yet)* | the form of `T \| null` | unions with more arms |
+| union *(not written yet)* | the number of each arm, and which arms share bytes | tests as code |
+| shared *(not written yet)* | whether owners of a type are counted, and how | |
+
+## 2. The form of each type
+
+| Tsonic | .NET | What a C# programmer writes | Cost of ours against it |
+| --- | --- | --- | --- |
+| `int8` … `uint64`, `float32`, `float64`, `boolean` | the same type | the same | the same |
+| `Index<N>` | `uint` | `int` | the same |
+| `string` | `string` | the same | the same |
+| `Position` | value with a `string` and an `int` | an `int` beside the text | the same for a walk through a text |
+| class | a value type with the fields in their order | `struct`, or a `class` | a returned value of 24 bytes takes 1.1 ns, an object 4.2 ns and 40 bytes |
+| class with a loan | a `ref struct`, see [part 2](02-loans-and-releases.md) | the same, where C# allows it | the same |
+| `@reference` class | a sealed class | the same | the same |
+| `T[N]` | in place, or a block, section 3 | `new T[N]` | less, section 3 |
+| `T[]` | a value with a `T[]` and a count, section 4 | `List<T>` | one object less |
+| `Slice<T>` | `ReadOnlySpan<T>`, or `Span<T>` for changing | the same | the same |
+| `Map`, `Set` | a value with two blocks, section 5 | `Dictionary`, `HashSet` | section 5 |
+| `T \| null` | section 6 | `T?` | the same |
+| union | section 7 | a class for each arm, or a `struct` with a tag | no object |
+| function, interface value | two words, [part 3](03-functions.md) | delegate, .NET interface | less |
+| `Shared<T>`, `Weak<T>` | an object with the value, [part 4](04-tasks-and-threads.md) | a class | the same if nobody can notice the count |
+| `Atomic<T>` | a value with one field, in place, changed with `Interlocked` | the same | the same |
+| `Mutex<T>` | an object with a `Lock`, and the value | the same | a test for the same thread, 1.7 ns |
+| `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | [part 4](04-tasks-and-threads.md) | `Task<T>`, `IEnumerable<T>` | less |
+| `Error` | the exception class of the runtime | `Exception` | the same |
+| `Unknown` | a value with one `object` | `object` | the same |
+| a handle of a library | the object | the same | the same |
+| a plain value of a library | its .NET type | the same | the same |
+
+**Slices.** `mut<Slice<T>>` is the `Span<T>` itself and not a reference to one, because no other slice can be put in its place. `slice(start, end)` checks once and makes a new span. `split(at)` gives two spans as two results of one operation.
+
+**Names of fields** are the written names. A type of the program is public in its assembly, so that a debugger shows it.
+
+**A list, a map, a text, a function and an interface value** have one form for every place: a local, a field, an element. So a value that is moved is copied bit by bit, and nothing is converted.
+
+**An `Atomic`** changes while it is lent for reading. So a type that has one in place is always lent as a reference and never as a copy of its bits ([part 2](02-loans-and-releases.md), section 2). It can only be moved when nobody has a loan of it, and then a copy of its bits is right.
+
+## 3. Fixed arrays
+
+An array stands in place if it takes at most **4,096 bytes**. A larger one is a block of its own, `T[]` with one owner.
+
+In place, the type is a value with `InlineArray`. Up to 4 elements it is a value with one field for each element if every index in the program is constant, because the native compiler then keeps the elements in registers.
+
+| `int32`, made in one function and read in another | In place | Heap |
+| --- | ---: | ---: |
+| 2 elements | 2.3 ns | 5.3 ns, 32 bytes |
+| 16 | 10 ns | 15 ns, 88 bytes |
+| 256 | 126 ns | 191 ns, 1 KB |
+| 4,096 | 1.9 µs | 2.7 µs, 16 KB |
+
+- This holds only if a result is written directly to its destination ([part 3](03-functions.md), section 3). With the way in which .NET returns a value, the array is copied once more and is slower than the heap.
+- **Why there is a limit.** A move of 4 KB takes 43 ns and one of 16 KB 190 ns. A thread of the pool has a stack of 1.5 MB. And .NET refuses a value type of 64 KB or more as an element of an array (`TypeLoadException`).
+- A class that is larger than 32 KB with this rule has its arrays over 64 bytes as blocks. If it still has 64 KB or more, the program is refused (CIL01).
+- An array of elements with a loan is always in place, because a block cannot hold them.
+- `new uint8[4096]()` is set to zero once, by the instruction for the whole value or by the allocation.
+- An array of arrays is one value, or one block with the inner arrays in it. `int32[2][3]` is 6 numbers in a row.
+- A block is copied by a new block, and moved as a pointer.
+
+**Access.** The compiler has checked the index already. The element is read through the address of the first one without a second check of .NET. Sum over a large list: 0.22 ns for each element without a check, 0.42 ns with one, 0.44 ns with `List<int>`.
+
+## 4. Lists
+
+    struct List<T> { T[] items; uint count; }
+
+This is a type of the runtime, a .NET generic with small methods that are always inlined. The larger ones (growing, inserting, removing) are called.
+
+| | Ours | `List<T>` |
+| --- | ---: | ---: |
+| 1,000,000 times `add` of an `int32` | 1.9 ns | 4.7 ns |
+| the same with a `string` | 5.8 ns | 7.3 ns |
+| 200,000 lists with 3 elements | 7.3 ns, 40 bytes | 10.1 ns, 72 bytes |
+| sum with an index and one check | 0.42 ns | 0.44 ns |
+| any index | 0.68 ns | 0.69 ns |
+
+- It needs no object of its own, because a list has one owner.
+- Growing doubles the block. The first one has 4 places. `reserve` makes exactly the size that is asked for.
+- `items` is never null, also for an empty list. So a null there says "no list" (section 6).
+- An index is compared with `count` only. The block is never shorter than that.
+- `pop`, `remove`, `clear` and `resize` set the freed places to zero if the element has references, so that the collector can free what they refer to. This is no release. Releases are in the plan of the compiler.
+- A list has at most 2,147,483,591 elements. That is the limit of .NET for one block. A larger one fails like every lack of memory: the program ends.
+- `List<bool>` and small numbers take one byte or two for each element, as `T[]` does.
+
+## 5. Maps and sets
+
+    struct Map<K, V> { int[] heads; Entry[] entries; uint used; uint count; }
+    struct Entry { uint hash; int next; K key; V value; }
+
+The entries stand in the order in which they were added. `heads` finds the first entry for a hash, `next` the following one. A removed entry leaves a gap. When `entries` is full, the entries move together in the same blocks if more than a quarter are gaps, else into blocks of twice the size.
+
+| | Ours | `Dictionary` |
+| --- | ---: | ---: |
+| count 200,000 words, each word looked up once | 24.7 ns | 27.3 ns. With `get` and `set`, as it is mostly written, 47.5 ns. |
+| find a word | 19.2 ns | 26.0 ns |
+| find an `int32` among 1,000,000 | 10.9 ns | 10.2 ns |
+| add 1,000,000 `int32` | 19.3 to 20.9 ns, 42 bytes | 16.5 to 17.7 ns, 54 bytes |
+| walk through 1,000,000 | 0.65 ns | 1.71 ns |
+| add one and remove one in a map of 100 | 18.9 ns | 7.4 to 8.3 ns |
+
+- **The last row is slower than .NET.** `Dictionary` puts a new entry into the gap at once, because it promises no order. Ours keeps the order that the language promises. To be improved in slice 6; the limit for it is 2 times `Dictionary`.
+- `OrderedDictionary` of .NET keeps the order, but `Remove` moves all later entries.
+- **Hash of a text.** Two multiplications for each 16 bytes, with a number that is chosen when the program starts, so that nobody can prepare texts with the same hash. The order of a map does not depend on it.
+- **Hash and equality** are a type parameter of the runtime type, a value type without fields. So the call is known and inlined.
+- The place of a value is a reference to the entry. It stays valid as long as the loan lives, because nothing in the map can change meanwhile.
+
+## 6. Absence
+
+| `T` | `T \| null` |
+| --- | --- |
+| `string`, `@reference` class, handle, `Shared`, `Weak`, `Mutex`, `Task`, `Error` | the same type. Nothing is there if it is null. |
+| list, map, function value, interface value, `Position` | the same type. Nothing is there if its first reference is null. |
+| a class whose first field with a reference is never null | the same type, with this field as the sign |
+| number, boolean, every other value | `Nullable<T>` of .NET |
+| a type with a loan | a `ref struct` with a boolean and the value, because `Nullable` cannot hold it |
+
+- **`Nullable<T>` and not a type of our own:** for `int32 \| null` it takes 0.51 ns where a value with the same two fields takes 1.4 to 1.7 ns, because the native compiler knows it. It is also what libraries use.
+- A loan of the value inside is a reference to its field.
+- `Unknown \| null` is `Nullable<Unknown>`. So an `Unknown` without a value and no `Unknown` stay two things.
+
+## 7. Unions with more arms
+
+A value type with a number for the active arm and storage for the arms.
+
+- The number belongs to the arm type in the whole program. So the number stays the same when a value goes into a wider union.
+- Absence is the number 0. The number of a storage that was never written is also 0.
+- **Arms with their own fields** if all of them together take at most 32 bytes.
+- **Arms that share bytes** if they take more. .NET does not allow that a reference and a number stand at the same offset (`TypeLoadException`). So only arms with references at the same offsets share: they form one group, and each group has its own bytes.
+
+| | Own fields | Shared bytes |
+| --- | ---: | ---: |
+| `int32 \| float32`, made and tested in one function | 2.2 ns | 7.8 ns |
+| the same through a call | 3.7 ns | 7.7 ns |
+| two classes of 16 bytes, in an array | 2.9 ns | 2.9 ns |
+| arms of 24 and more bytes (measured on 2026-12-22) | 1.74 ns | 1.10 ns |
+
+The native compiler does not keep a value in registers if its fields overlap. So sharing is only for arms that would be in memory anyway.
+
+- If all arms are texts, handles, lists or objects of `@reference` classes, the union still has a number. A test of the .NET type would be slower and would not tell two arms with the same .NET type apart.
+- A loan of an arm is a reference to its bytes.
+- `Unknown` as an arm is one `object` with its own number. A text inside of it is not the arm `string`.
+- A union that contains a type with a loan is a `ref struct`, with one field for each arm.
+- `Widen` between two unions copies the number and the bytes of the arms that both have.
+
+## 8. Copies
+
+| Type | Copy |
+| --- | --- |
+| number, text, handle, function without captures | the bits |
+| class whose fields are all of these | the bits |
+| class with a list, a map, a block or a `Shared` | the function `copy` of this type, made by `emit/helper` |
+| list, map, block | a new block with copies of the elements |
+| `Shared` | the same object, one owner more |
+
+A `Copy` of a class of up to 4 KB copies its bytes. A C# program with a `struct` does the same.
+
+## 9. Constants
+
+- A number, a truth value and a text are written where they are used.
+- A constant array of numbers is data in the assembly. A read of it takes the address of the data and copies nothing.
+- Every other constant is a static field of its module. `Start` fills those that the program reaches, before `main`, in the order that the compiler gives. Their values are known, so no code of the program runs.
+- **Why not a static constructor**, as C# makes for a `static readonly` field: the native compiler computes it at build time only for numbers, arrays of numbers, single texts and objects of numbers. For a list, an array of texts or a value with a text the constructor stays, and every use asks whether it has run: 1.52 ns for a read, 1.08 ns for a field that was filled before.
+- The value of `comptime(…)` in a body is a constant like these. A static parameter is a number, a truth value or a text in the closed instance, written where it is used. Nothing of either is left in the output.
+- A constant that is lent for reading is lent as it stands. Nobody can change it.
