@@ -65,4 +65,104 @@ Each slice ends with whole programs that run natively and with its tests. Slices
 
 ## 4. The old contents of this repository
 
-The repository contains the C# target of the old compiler: 585 files in `src`, `test`, `scripts`, `tools` and the root. Nothing of it is used. The first commit of slice 1 removes it together with `package.json`, `tsconfig*.json`, `README.md` and the rules in `AGENTS.md` that describe it, and adds the new ones. The history keeps it.
+The first slice retired the old C# target. Its sources and tests remain in version control history.
+
+## Shared case identities
+
+The shared compiler owns the corpus. The backend owns the results of executing
+its generated assemblies. In `test/cases.test.mjs`, `differences(content,
+number)` builds and emits one checked program. Only a structured `later` result
+from `test/support/compile.mjs` yields `null`. On success the function writes
+the assembly, calls every selected export with the provided inputs, and returns
+the differences from `compareCalls` as an array of strings. An empty array is
+a pass. Diagnostics, mismatches and exceptions from the host are failures.
+
+For each case with calls, accept its name only once. Assert that the sorted
+array of names with a null result equals the lines of `test/pending.txt` in
+their stored order. Keep the lines sorted and unique. If case A starts to run
+and case B regresses to pending, the two differences must fail the test even
+though their counts agree. An obsolete row also fails. Remove a row only
+after execution agrees. Keep no exceptions for old compiler errors. An
+inventory update is a review of individual names outside the test.
+
+At the end of each slice and when changing an owner, compare the seven
+folders, their imports and one representative operation with JS and Mojo.
+Prefer at most 500 lines per file. The maximum is 600. Keep one subject per
+file. Include the runtime, hand-written support code and tests. Prefer
+functions shorter than 40 lines. The shared architecture rules allow 60
+lines and five inputs, with eight inputs in the public index.
+
+## Tree and operation boundaries
+
+The tree represents a choice of handler using a closed set of named values
+in `tree/instruction.ts`. Call this type `Handling`, in the style of
+`DefinitionForm`. Register it as a choice owned by that file. A new value
+cannot be created in the printer or emitter. Keep the three existing
+constants, their labels, `Region.kind: Handling` and the IL forms unchanged.
+The shared architecture check rejects the earlier primitive discriminant
+class `RegionKind`. No other file imports this type.
+
+The numeric emitter in `emit/number.ts` imports only domains that it uses.
+Remove its unused import of `domainUInt64`. The new core operation `Find`
+has its own branch in `emit/compute.ts`. Until the collection slice it
+raises the translation error "Not written yet: a map lookup". A missing
+key can mean absence or failure according to the checked operation. Do not
+route this operation to the index or union checks or change other cases.
+
+## Architecture checks
+
+`test/architecture/rules.ts` exports `rules: Rules` for the seven folders in
+HLD §3 and `metadataRules: Rules` for the separate metadata package. Use the
+shared interface and checks in `@tsonic/host/test/architecture`, resolved
+relative to the build entry. Refer to the interface by type only. The two
+sets of files have separate relative roots. Use the same folder order as
+JavaScript and Mojo. No imports from a backend into the shared compiler or
+from a library reader into a backend.
+
+* The tree, runtime, printer and metadata have access to `@base/` and
+  `@platform/`. The build supplies the virtual `platform/format.ts` to src. Other source folders can also use `@program/`, `@core/`,
+  `@types/`, `@syntax/operators`, `@names/standard` and `@source/project`.
+  The printer can read metadata. The rest of src can name only the IL code
+  and signature definitions from `../metadata/opcode.ts` and
+  `../metadata/signature.ts` after path normalization.
+* Choices have one owner and unique labels. Register `DefinitionForm` in
+  `tree/definition.ts`, `Handling` in `tree/instruction.ts`, `Passing` in
+  `layout/result.ts`, `TargetCode` in `selection/diagnostic.ts` and
+  `OpCode` in the metadata root's `opcode.ts`.
+* `test/structure.test.mjs` reads source files as relative paths. Call
+  `checkStructure(rules, files)` and `unused(files)` on src. Check metadata
+  independently for cycles, functions and unused names. Inspect negative
+  examples for a later folder, a frontend typing import, a direct import of
+  the table writer from emit and an import of src from metadata.
+* Compare the complete inventory in HLD §6 with the actual files in its
+  listed roots, in both directions. A directory is a token ending with a
+  slash. Each level adds two spaces from a four-space root. Ignore blank
+  lines within the indented listing. Include the three listed package and
+  SDK files explicitly. A row ending in `*(not written yet)*` reserves a
+  future path. Reject duplicates even across future and present paths.
+  A test must fail on an unlisted file, a reserved file that exists or a
+  missing file. Inspect all authored code in the inventory for the 600-line
+  limit, counting a final unterminated line once and no empty phantom line
+  after a newline. Use the shared limit check when it is available.
+
+### Exact paths
+
+The rules see paths relative to `src`, without that prefix. For example,
+`emit/a.ts` can import `../../metadata/opcode.js`. The shared resolver gives
+`outside` the normalized path `../metadata/opcode.ts`. Only that path and
+`../metadata/signature.ts` permit a non-printer import from the metadata
+package. The printer may also import `../../metadata/tables.js`. A request
+for `../metadata/tables.js` from `printer/a.ts` would point into a fictitious
+`src/metadata` and must fail. Exercise both spellings. Use exact directory
+prefixes such as `tree/` to decide whether a file can read program rows.
+
+### Coded indexes
+
+A metadata coded index stores the position of the referenced table in a
+specific ordered set of tables. Use `Schema.member(set: uint32, position:
+uint32): uint32` in `metadata/tables.ts`. The loop counters of `coded` and
+`wideSet` are positions in the same set. The position can be zero. An
+unused position must be skipped when deciding the width. Preserve the
+packing, table order, reserved positions and boundary tests. Only the
+bytes in the file use the ECMA tag encoding. A new compiler choice or an
+exemption from the shared rule on discriminants would be inappropriate.

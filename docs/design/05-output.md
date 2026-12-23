@@ -126,3 +126,52 @@ A native program that prints one text has 1.3 MB, or 1.2 MB if it is built for s
 **How it is installed.** `dotnet tool install tsonic-cil`: a native program for each platform. It needs no Node. It is compiled by itself, in slice 8. Until then it runs on Node with the JavaScript of the same sources, for our tests only.
 
 **Because all of it is written in Tsonic** (also `metadata` and `libraries`), there is no part that has to be written twice for these two states.
+
+## Repeated names
+
+`src/printer/names.ts` owns the name of every emitted member. Keep the
+interface `Unique.of(group: string, wanted: string): string`. The first
+claim for a key `group + wanted` keeps the requested spelling. On a collision
+return the first available spelling `wanted_1`, `wanted_2`, and so on within
+the same group. The set only grows during construction. Constructors and
+initializers keep their existing treatment.
+
+Intern each key in the existing `TextIndex`. Use the returned position as
+the index into a parallel `Uint32Vector` of next suffixes. When the position
+is new, append 1. Do this for generated keys as well as requested ones. A
+null result indicates exhausted capacity and must stop emission. During a
+collision start from the recorded suffix of the original key. Probe in
+order and advance that key's suffix past the successful probe. Since no name
+is released, earlier probes can never become free. Restarting at 1 would
+perform over two billion probes for 65,537 methods named f.
+
+For example, in one type, requests `f, f_1, f, f, f_2` give
+`f, f_1, f_2, f_3, f_2_1`. In another type `f` is still available. Check
+that the emitted bytes agree on repeated builds. The existing printer
+test builds and runs the final method in both the 65,534 and the 65,537
+method assemblies. Keep both sizes and the expected method names.
+
+### Large assemblies and name collisions
+
+The limit on methods of a single CLR type is independent of the width of
+a MethodDef index. One type with the full test count is rejected by the
+loader. Keep the global row counts and their order. The expected suffix
+depends on the position within the declaring type.
+
+In `test/printer/client.ts`, let `Sketch.owner` be the current definition.
+Use `identity(this: mut<Sketch>, name: string): void` for the body that
+loads input zero, returns it and calls `end(name, "many.ts")`.
+In `many(count: uint32): PrintedAssembly` put the first 32,768 methods in
+`main`. Before writing the method at zero-based position 32,768, define a
+second module `other` on the same tree and switch the owner. Request `f`
+for every method. The second group must start over with `f`.
+In `test/printer.test.mjs`, retain the metadata and debug assertions. Use
+one call to `host.call` with four rows per assembly. Call `main.f`,
+`main.f_32767`, `other.f` and `other.f_(count - 32769)` with four distinct
+integers. Compare all four returned values, including the last row of the
+assembly. Keep both totals 65,534 and 65,537.
+
+Also export `collisions(): PrintedAssembly` in the test client. Make the
+five requests in the preceding example as five explicit calls to
+`identity` in one sketch, then print it. From a separate test, invoke the
+five expected methods on main through the host, checking the five results.

@@ -18,7 +18,7 @@ import { Id } from "@base/id";
 // A static class `main` whose functions take and give an `int32`, and the function that is written now.
 class Sketch {
     tree: Tree;
-    readonly owner: DefinitionId;
+    owner: DefinitionId;
     readonly number: ClrTypeId;
     // The digits that a function wrote, as one number.
     readonly digits: FieldId;
@@ -76,6 +76,12 @@ class Sketch {
         this.tree.addMethod(new Method(this.owner, name, signature, path, body));
         this.locals = new IdList<Local>();
         this.targets = 0;
+    }
+
+    identity(this: mut<Sketch>, name: string): void {
+        this.add(new WithInput(ilLoadInput, 0));
+        this.run(ilReturn);
+        this.end(name, "many.ts");
     }
 }
 
@@ -204,13 +210,26 @@ export function uneven(): PrintedAssembly {
     return printed(sketch);
 }
 
-// So many functions `f`, that each give the input back. The indexes of the tables get four bytes above 65,535 rows.
+// So many functions `f`, that each give the input back. A type holds 32,768 of them, and the indexes get four bytes above 65,535 rows.
 export function many(count: uint32): PrintedAssembly {
     let sketch = new Sketch();
     for (let position: uint32 = 0; position < count; position += 1) {
-        sketch.add(new WithInput(ilLoadInput, 0));
-        sketch.run(ilReturn);
-        sketch.end("f", "many.ts");
+        if (position === 32_768) {
+            const other = sketch.tree.define(new Definition("other", formModule));
+            sketch.owner = other;
+        }
+        sketch.identity("f");
     }
+    return printed(sketch);
+}
+
+// Five requests for names that collide in one type.
+export function collisions(): PrintedAssembly {
+    let sketch = new Sketch();
+    sketch.identity("f");
+    sketch.identity("f_1");
+    sketch.identity("f");
+    sketch.identity("f");
+    sketch.identity("f_2");
     return printed(sketch);
 }

@@ -42,7 +42,7 @@ The folders, their order and what one may import are in the [HLD of the compiler
 
 | Folder | Owns |
 | --- | --- |
-| metadata | the format of .NET assemblies (ECMA-335): tables, heaps, signatures, reading and writing them. It imports nothing. `src/printer` and `libraries` use it. |
+| metadata | the format of .NET assemblies (ECMA-335): tables, heaps, signatures, reading and writing them. It uses only its own files and shared base and platform types. Outside the printer and reader, only instruction and signature definitions are visible. |
 | libraries | the reader that describes a .NET library for the checker. It imports nothing from `src`, and `src` nothing from it. |
 | runtime | the runtime in C#, a project of its own. It is compiled when the backend is built, not when a program is built. |
 
@@ -95,7 +95,9 @@ What the backend cannot do ends with a message that has a code `CIL…`, the pla
 
 The complete list. `test/structure` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is only planned has the mark *(not written yet)*. The commit that adds the file takes it away. The language of all files is Tsonic, except in `runtime` (C#) and `scripts` (JavaScript for Node).
 
-    package.json, global.json    the pinned compiler and the pinned SDK
+    package.json                 package entry points and scripts
+    package-lock.json            locked development dependencies
+    global.json                  the pinned SDK
     compiler/
       target.d.ts                the functions of the package for a caller in JavaScript
     scripts/                     how this repository is built, until it is compiled by itself
@@ -112,6 +114,7 @@ The complete list. `test/structure` compares it with the disk in both directions
       signature.ts               types and signatures as bytes, in both directions
       opcode.ts                  the instructions of IL: bytes, operand, effect on the stack
       attribute.ts               the value of an attribute
+      root.ts                    directory of streams in a metadata root
       reader.ts                  an assembly as tables that can be asked *(not written yet)*
     src/
       index.ts                   what a caller of the backend can use
@@ -135,8 +138,9 @@ The complete list. `test/structure` compares it with the disk in both directions
         body.ts                  the bytes of a method, table of regions
         names.ts                 names of types and methods
         tables.ts                types, fields and methods as tables
+        identity.ts              repeatable identity from the bytes of an image
         image.ts                 the file
-        lines.ts                 the debug file *(not written yet)*
+        lines.ts                 the debug file
       layout/
         size.ts                  size of a type and where it has references
         shape.ts                 the .NET type of a closed type
@@ -191,7 +195,7 @@ The complete list. `test/structure` compares it with the disk in both directions
         shared.ts                `Shared`, `Weak`, `Atomic`, `Mutex` *(not written yet)*
         constant.ts              constants and tables of numbers
         helper.ts                functions for one type: copy, release, equality *(not written yet)*
-        lines.ts                 the source line of an instruction *(not written yet)*
+        lines.ts                 the source line of an instruction
         link.ts                  references to what a body uses
         body.ts                  one body, operation by operation; branches and loops
         module.ts                the types and methods of one module
@@ -239,7 +243,32 @@ The complete list. `test/structure` compares it with the disk in both directions
     command/
       main.ts                    gives the shared command line its target *(not written yet)*
     test/                        see part 7
-      support/                   projects for the tests, running with the JIT and as a native program
+      cases.test.mjs             named shared programs and runtime results
+      pending.txt                reviewed names of cases awaiting a later slice
+      printer.test.mjs           IL and metadata checks
+      structure.test.mjs         dependency, size and inventory checks
+      architecture/
+        rules.ts                 backend import and choice rules
+      cost/
+        run.mjs                  native comparison driver
+        slice1.cs                hand-written comparison
+        slice1.ts                corresponding Tsonic program
+      printer/
+        client.ts                builds sample assemblies
+      programs/
+        matrix.ts                matrix values
+        primes.ts                loops
+        tick.ts                  repeated calls
+      support/
+        compile.mjs              emit and write the assembly
+        dotnet.mjs               invoke the SDK
+        frontend.mjs             compiler and corpus access
+        host.mjs                 lifetime and protocol of the JIT test host
+        host/
+          Calls.cs               invoke test entries
+          Listing.cs             inspect assembly metadata
+          Program.cs             read requests and write results
+          host.csproj            host build inputs
 
 Slices, lists, maps, text and iteration follow parts 15, 17 and 18 of the compiler.
 

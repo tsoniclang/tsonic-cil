@@ -215,7 +215,7 @@ class Schema {
     width(table: uint32): uint32 { return rowAt(this.columns, table).count(); }
     column(table: uint32, position: uint32): uint32 { return rowAt(this.columns, table).at(position); }
     size(set: uint32): uint32 { return rowAt(this.sets, set).count(); }
-    member(set: uint32, tag: uint32): uint32 { return rowAt(this.sets, set).at(tag); }
+    member(set: uint32, position: uint32): uint32 { return rowAt(this.sets, set).at(position); }
 
     // How many times the row is doubled to make room for the tag.
     bits(set: uint32): uint32 {
@@ -285,16 +285,16 @@ export class Tables {
 
     // An index into one of several tables.
     coded(set: uint32, table: uint32, row: uint32): uint32 {
-        for (let tag: uint32 = 0; tag < this.schema.size(set); tag += 1) {
-            if (this.schema.member(set, tag) === table) return (row << this.schema.bits(set)) | tag;
+        for (let position: uint32 = 0; position < this.schema.size(set); position += 1) {
+            if (this.schema.member(set, position) === table) return (row << this.schema.bits(set)) | position;
         }
         throw new Error("The index cannot refer to this table");
     }
 
     private wideSet(set: uint32): boolean {
         const limit: uint32 = 0x1_0000 >> this.schema.bits(set);
-        for (let tag: uint32 = 0; tag < this.schema.size(set); tag += 1) {
-            const table = this.schema.member(set, tag);
+        for (let position: uint32 = 0; position < this.schema.size(set); position += 1) {
+            const table = this.schema.member(set, position);
             if (table !== unused && this.count(table) >= limit) return true;
         }
         return false;

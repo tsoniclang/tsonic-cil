@@ -1,4 +1,4 @@
-import { Arithmetic, Compare, type Compute, Convert, Not, Unary } from "@core/compute";
+import { Arithmetic, Compare, type Compute, Convert, Find, Not, Unary } from "@core/compute";
 import { ScalarConstant } from "@core/constant";
 import { Id } from "@base/id";
 import type { Origin } from "@core/origin";
@@ -81,5 +81,7 @@ export function compute(frame: mut<Frame>, source: Source, operation: Compute, o
     } else if (is<Convert>(operation)) {
         operand(frame, source, operation.operand);
         convert(frame, operation, origin);
+    } else if (is<Find>(operation)) {
+        throw new Error("Not written yet: a map lookup");
     } else throw new Error("Not written yet: a check of an index, or a test of a union");
 }

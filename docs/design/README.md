@@ -1,6 +1,6 @@
 # Design of the backend for .NET
 
-State: agreed with Codex and approved by Jeswin on 2026-12-23. In work, slice by slice ([part 7](07-tests-and-work.md)). The old contents of this repository are replaced when the first slice is built.
+State: agreed with Codex and approved by Jeswin on 2026-12-23. In work, slice by slice ([part 7](07-tests-and-work.md)). The first slice replaced the old compiler.
 
 | Document | Contents |
 | --- | --- |

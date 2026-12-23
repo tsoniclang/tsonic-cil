@@ -1,5 +1,6 @@
 import { Id } from "@base/id";
 import { TextIndex } from "@base/text-index";
+import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { lastUnits, sliceUnits, unitLength } from "@platform/strings";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
@@ -13,21 +14,40 @@ import { type DefinitionId, DefinitionKey } from "../tree/type.js";
 // Names in groups. Those of one group are different from each other.
 class Unique {
     private taken: TextIndex;
+    private nextSuffix: Uint32Vector;
 
-    constructor() { this.taken = new TextIndex(0xffff_ffff); }
+    constructor() {
+        this.taken = new TextIndex(0xffff_ffff);
+        this.nextSuffix = new Uint32Vector(0xffff_ffff);
+    }
 
-    private take(this: mut<Unique>, key: string): boolean {
+    private intern(this: mut<Unique>, key: string): uint32 | null {
         const before = this.taken.count();
-        this.taken.intern(key);
-        return this.taken.count() !== before;
+        const position = this.taken.intern(key);
+        if (position === null) return null;
+        if (position === before) this.nextSuffix.append(1);
+        return position;
     }
 
     // The wanted name, or the first of `name_1`, `name_2` and so on that is free.
     of(this: mut<Unique>, group: string, wanted: string): string {
-        if (this.take(concat(group, wanted))) return wanted;
+        const before = this.taken.count();
+        const position = this.intern(concat(group, wanted));
+        if (position === null) throw new Error("No name remaining");
+        if (position === before) return wanted;
+
+        let count: uint32 = this.nextSuffix.at(position);
         const start = concat(wanted, "_");
-        let count: uint32 = 1;
-        while (!this.take(concat(group, concat(start, decimal(count))))) count += 1;
+        let free = false;
+        while (!free) {
+            const key = concat(group, concat(start, decimal(count)));
+            const seen = this.taken.count();
+            const found = this.intern(key);
+            if (found === null) throw new Error("No name remaining");
+            free = found === seen;
+            if (!free) count += 1;
+        }
+        this.nextSuffix.replace(position, count + 1);
         return concat(start, decimal(count));
     }
 }

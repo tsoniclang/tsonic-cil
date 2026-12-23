@@ -88,6 +88,19 @@ test("indexes grow with the number of rows", async () => {
         const text = await host.list(path);
         assert.equal(text.match(/ {2}method /g).length, count);
         assert.equal(text.match(/source many\.ts/g)?.length ?? 0, 0);
-        assert.deepEqual(await results(path, "f_" + (count - 1), 5), [5]);
+        const calls = [
+            { type: "main", method: "f", with: [11] },
+            { type: "main", method: "f_32767", with: [22] },
+            { type: "other", method: "f", with: [33] },
+            { type: "other", method: "f_" + (count - 32_769), with: [44] },
+        ];
+        assert.deepEqual((await host.call(path, calls)).map(row => row.gives), [11, 22, 33, 44]);
     }
+});
+
+test("requests with the same name get the next free name within one type", async () => {
+    const path = await file(sketches.collisions());
+    const methods = ["f", "f_1", "f_2", "f_3", "f_2_1"];
+    const calls = methods.map((method, index) => ({ type: "main", method, with: [index + 1] }));
+    assert.deepEqual((await host.call(path, calls)).map(row => row.gives), [1, 2, 3, 4, 5]);
 });

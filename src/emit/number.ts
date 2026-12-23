@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import type { Convert } from "@core/compute";
 import type { Origin } from "@core/origin";
-import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8, type NumericDomain } from "@names/standard";
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt8, type NumericDomain } from "@names/standard";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive, opRemainder, opShiftLeft, opShiftRight, opSubtract } from "@syntax/operators";
 import { floating } from "@types/domains";
