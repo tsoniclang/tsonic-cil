@@ -44,7 +44,12 @@
 
 **Slices.** `mut<Slice<T>>` is the `Span<T>` itself and not a reference to one, because no other slice can be put in its place. `slice(start, end)` checks once and makes a new one. `split(at)` gives two as two results of one operation. All of this holds for both forms of a slice.
 
-**A `struct` of a library with hidden fields** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. So it is not the same as a class of the program without fields, also as an element, in a union and as a type argument. Its size is not known if the assembly is only a reference assembly, because these do not list the private fields completely. Then it is lent by reference, returned at an address, and counts as 64 bytes for the limit of section 3.
+**A `struct` of a library** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. So it is not the same as a class of the program without fields, also as an element, in a union and as a type argument. Its fields are read from the assembly that the native compiler uses, and the digest of this assembly is compared again before that compiler runs ([part 5](05-output.md), section 5). A reference assembly does not list them completely. If there is only that one, the layout is **unknown**, and nothing is assumed about it:
+
+- it is lent by reference and returned at an address
+- a fixed array of it, or of a type that contains it, is a block
+- an arm of a union that contains it shares no bytes
+- a class that contains it is refused as an element of a list or a block (CIL01), because the limit of .NET for elements cannot be checked. The `struct` itself is allowed there.
 
 **Names of fields** are the written names. A type of the program is public in its assembly, so that a debugger shows it.
 
@@ -67,9 +72,10 @@ In place, the type is a value with `InlineArray`. Up to 4 elements it is a value
 
 - This holds only if a result is written directly to its destination ([part 3](03-functions.md), section 3). With the way in which .NET returns a value, the array is copied once more and is slower than the heap.
 - **Why there is a limit.** A move of 4 KB takes 43 ns and one of 16 KB 190 ns. A thread of the pool has a stack of 1.5 MB. And .NET refuses a value type of 64 KB or more as an element of an array (`TypeLoadException`).
-- **The size** is computed from the inner type to the outer one, and every loan counts with its stored size: 16 bytes, 24 for a slice. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
+- **The size** is computed from the inner type to the outer one, and every loan counts with the largest form that it can get: 24 bytes for a slice, a function or an interface value, 16 for every other one. A loan is a value only up to 16 bytes ([part 2](02-loans-and-releases.md), section 4), so no later choice makes a type larger. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
 - An inner array that is a block counts as one reference in the outer one. An array type is in place or a block in the whole program.
 - A class that is larger than 32 KB with this rule: its array types over 64 bytes become blocks, everywhere in the program. This is repeated until no class is larger. Marks are only added, and sizes only shrink. If a class still has 64 KB or more, the program is refused (CIL01).
+- When all forms are chosen, `size` computes each closed type again and compares it with the size that was counted here and with both limits. A larger one is a defect of the backend and stops the build before anything is written.
 - **Elements with a loan** can be in both forms. In place they can be a `ref struct`. In a block they are stored values ([part 2](02-loans-and-releases.md), section 4).
 - `new uint8[4096]()` is set to zero once, by the instruction for the whole value or by the allocation.
 - `int32[2][3]` is 6 numbers in a row. An outer array that is a block contains the inner arrays that are in place.
@@ -126,11 +132,15 @@ The entries stand in the order in which they were added. `heads` finds the first
 | `T` | `T \| null` |
 | --- | --- |
 | `string`, `@reference` class, handle, `Shared`, `Weak`, `Mutex`, `Task`, `Error` | the same type. Nothing is there if it is null. |
-| list, map, function value, interface value, `Position` | the same type. Nothing is there if its first reference is null. |
-| a class whose first field with a reference is never null | the same type, with this field as the sign |
-| number, boolean, every other value | `Nullable<T>` of .NET |
+| list, map, `Position` | the same type. Nothing is there if its block, its heads or its text is null. An empty list has a block and an empty map has heads. |
+| function value, interface value | the same type. Nothing is there if the object with the **code** is null. The captures are no sign: a function without captures has null there and exists. |
+| a class with a field, also inside of a field, that is one of the types above and not itself `T \| null` | the same type, with the first such field as the sign |
+| number, boolean, `Unknown`, union, `struct` of a library, every other value | `Nullable<T>` of .NET |
 | a type that is a `ref struct` | a `ref struct` with a boolean and the value, because `Nullable` cannot hold it. If the type is stored, it is an ordinary value and has `Nullable<T>`. |
 
+- **A field is a sign only with a proof**: every value of `T` that exists has a reference in exactly this field. `absence` answers with the path to the field, or with "none". A `struct` of a library never has one, because its default value exists and has only zeros: `DateTime | null` tells the first moment of the calendar apart from nothing.
+- **Zeros are absence** in every form. So an array of `T | null` that was set to zero has no value in any element.
+- Widening `T | null` into a larger union tests the sign and writes the number of the arm or 0. The bits are never taken over.
 - **`Nullable<T>` and not a type of our own:** for `int32 \| null` it takes 0.51 ns where a value with the same two fields takes 1.4 to 1.7 ns, because the native compiler knows it. It is also what libraries use.
 - A loan of the value inside is a reference to its field.
 - `Unknown \| null` is `Nullable<Unknown>`. So an `Unknown` without a value and no `Unknown` stay two things.

@@ -60,8 +60,10 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 | referent of a stored loan | its object | its distance |
 | referent of a loan that is a reference | not known. Section 4 excludes it. | |
 | module constant | a cell or a block that `Start` makes. Constant numbers in the data of the assembly are in no object, so a constant that is lent in this form is made as a block. | |
-| `ref` or `Span` from a library | not known. The program is refused (CIL06). Nothing is copied to make it fit. | |
+| `ref` or `Span` from a library | not known | |
+| any other place for which `emit/place` finds no object | not known | |
 
+- **A loan that has to be stored and whose object is not known is refused** (CIL06), with the place where it is made and the one where it is stored. Nothing is copied to make it fit.
 - **A part of a slice** is computed with numbers: the same object, `offset + start * size`, `end - start`. No reference is made for it. So an empty part, also behind the last element, is right and is never read. `split` gives two of these.
 - The distance of the first element of a block, and of a field in a cell, is the difference of two references into the same object. It is constant for a type.
 - The index of an element is computed once and before the address. It is not computed again when the loan is used.
@@ -77,7 +79,8 @@ Four questions, in this order. Each one uses only answers of the ones before.
 
 **2. Which loans need an address?** A loan needs one if
 
-- it is `mut`, or a slice, or a loan of an interface value or of a function, or its type is larger than 64 bytes, has an `Atomic` in place, or is a value of a library whose size is not known;
+- it is `mut`, or a slice, or a loan of an interface value or of a function, or its type is larger than 16 bytes, has an `Atomic` in place, or is a value of a library whose layout is not known;
+- or somebody compares or keeps the place and not the value, so that the original address counts;
 - **or a loan that is made from it needs one**, and the step between the two does not go into another object.
 
 The second point goes backwards over the whole program: through results, loans of loans, captures, interface members and function types, to the slot at the origin. All members that one call can reach have one answer, because the caller cannot know which one it is.
@@ -86,9 +89,11 @@ The second point goes backwards over the whole program: through results, loans o
 
 `a` has 12 bytes and would be passed as a value. But the slice needs an address, so `a` needs one, and the caller passes a reference. As a value, the slice would refer to a copy that is gone when the function returns. This was tried: the result was `2 0` in place of `1 2`.
 
+**Until the answer of `Program` exists** (`program/loan-flow`, part 0 of the compiler, section 7), nothing here is guessed: every loan needs an address and is a reference. That is correct for each program without stored loans, and slower for small inputs. Slices 1 and 2 are built like this. Stored loans wait for the answer.
+
 A slice of a list is different: `a: int32[]` can still be passed as its block and its count, because the slice refers to the block and not to them.
 
-**3. Which loans can be a value?** A loan for reading that needs no address by question 2. It is one as an input or a result of up to 16 bytes, and in a stored type up to 64 bytes. Between 17 and 64 bytes it is a reference on the way, and its bits are copied where it is stored. The loan that such a reference is made from is a reference too, because the place around it is at least as large. Example: `() => pixel.red` with a small `Pixel` stores the bits. They may be copied for the time of the loan, because nobody can change the place. This is no copy in the sense of the language: the borrower releases nothing.
+**3. Which loans can be a value?** A loan for reading that needs no address by question 2. Such a type has at most 16 bytes, so the value is never larger than the stored form, and the sizes of question 1 hold. Example: `() => pixel.red` with a small `Pixel` stores the bits. They may be copied for the time of the loan, because nobody can change the place. This is no copy in the sense of the language: the borrower releases nothing.
 
 **4. Which of the others are stored?** All marks start as "no" and are only ever set. The rules are repeated until nothing changes. No rule asks for a missing mark, so the result does not depend on the order.
 
@@ -159,7 +164,7 @@ A release of type `T` is a call of its release function, `drop(ref T)`. It exist
 
 So a region costs nothing measurable, and a function with one can still be inlined. A function with a `catch` cannot. C# has no `fault`. The equivalent there is `using` or `finally`.
 
-**A release that fails.** The closing of a task or a sequence can end with an error. Then the rest of the list has to run, and the new error replaces the old one. The rest of the list is in one more region around this release. In .NET an error in a `fault` region replaces the one that is on its way, which is the rule of the language.
+**A release that fails.** The closing of a task or a sequence can end with an error. Then the rest of the list has to run, and the new error replaces the old one. The rest of the list is in one more region around this release. In .NET an error in a `fault` region replaces the one that is on its way, which is the rule of the language: the last error wins. If the body fails with E and two releases then fail with A and B, both releases have run and the program sees B. This holds in the same way for a release from inside many calls, for the loop below, and for the closing of a task or a sequence.
 
 **Long chains.** Whether the language promises that such a release needs a bounded stack is open ([part 8](08-shared-compiler.md), A13). This is the form if it does. If it does not, `emit/release` writes calls for these types too, and nothing else changes. A chain of 1,000,000 nodes with a release function that calls itself ends the program (tried: the stack is full).
 

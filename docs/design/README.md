@@ -1,6 +1,6 @@
 # Design of the backend for .NET
 
-State: proposed on 2026-12-23. No product code exists yet. The old contents of this repository are replaced when the first slice is built.
+State: agreed with Codex and approved by Jeswin on 2026-12-23. In work, slice by slice ([part 7](07-tests-and-work.md)). The old contents of this repository are replaced when the first slice is built.
 
 | Document | Contents |
 | --- | --- |
@@ -92,13 +92,13 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | `Unknown` | a value with one `object`, tests of the type | 6.9 | yes, two tests | - (no handle of .NET can become one) |
 | handles | the object | 1.2, 6.4 | not needed | A1 |
 | plain values that cross | a copy of the bits; lists and arrays by element; text with a check for half pairs | 6.4, 6.6 | the check: yes | - |
-| `struct` with hidden fields | a handle without `===`, in the form of its .NET type | 6.4, 1.2 | counted | - |
+| `struct` | a handle without `===`, in the form of its .NET type | 6.4, 1.2 | counted | - |
 | functions that cross | a delegate, one object | 6.6 | as in C#: yes | not supported at first (part 14, section 9) |
 | slices that cross | the span itself, where the module has the rules | 6.4, 6.5 | - | - |
 | `wantedModules`, `spelledMembers` | used by the command, given to the reader in one batch | 6.10 | - | - |
 | `describeModule`, `declareType`, `declareMember`, `referTo` | rows of the reader | 6.10 | reading: yes | - |
 | the `state…` functions | table of facts, table of functions | 6.5, 6.10 | - | - |
-| functions in modules without rules | nothing; `requires` has a text for a package outside of the framework | 6.5 | counted | M11 |
+| functions in modules without rules | nothing; `requires` has a text for a package outside of the framework, and steps without a place for `unsafe` are left out there | 6.5 | counted | - |
 | `omitItem`, `omittedInput` | rows with a reason | 6.10 | - | - |
 | ids and links | id from the defining assembly and the .NET signature; table checked before anything is written | 6.3, 6.6, 6.10 | the failure without the check: yes | - |
 | suppliers of interfaces, `open`, `provided` | a sealed class made by `emit/bridge` | 6.6 | no | - |
@@ -110,7 +110,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 **Findings.** What .NET cannot do well as it is specified, or not at all:
 
 1. **Functions of the program cannot be passed to .NET at first.** .NET does not say on which thread it calls them, and the shared compiler does not support another thread yet (part 14, section 9). So `list.ForEach`, `list.Sort` with a comparison, events, timers and `Thread` are left out. Afterwards such a function cannot change what it has captured and cannot use a handle. Generic classes such as `List<T>` and `Dictionary` wait for the same part.
-2. **Every call of a package outside of the framework stands in `unsafe(() => …)`,** or in a C# file with `rules.json`. Nothing in the metadata of a package proves that it has no unchecked code. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
+2. **Every call of a package outside of the framework stands in `unsafe(() => …)`,** or in a C# file with `rules.json`. A class of such a package cannot be the source of `for…of` and does not implement an interface by its own methods, because these steps have no place for `unsafe` ([part 6](06-libraries.md), section 5). Nothing in the metadata of a package proves that it has no unchecked code. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
 3. **No handle can live across an `await`** as long as SEND01 stays (A1). `DateTime` and `Guid` are handles too.
 4. **Asynchronous functions, enumerators and `IAsyncEnumerable` of .NET** are left out until `protocol` is defined (C3). Functions with a loan as an input, and those whose late result has a `Dispose`, stay out longer.
 5. **An `await` of something that has ended** costs 0.2 ns or about 30 ns, depending on a decision about the language (A6).

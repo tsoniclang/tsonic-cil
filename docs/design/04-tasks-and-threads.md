@@ -103,7 +103,7 @@ An item is written to an address that the loop gives. The answer is a number, so
 
 | | Today | With the proposal |
 | --- | --- | --- |
-| what lives across a wait | `Sendable`. No handle of .NET is, also no `struct` with hidden fields such as `DateTime`. | anything without a loan |
+| what lives across a wait | `Sendable`. No handle of .NET is, also no `struct` such as `DateTime`. | anything without a loan |
 | `Task`, `AsyncSequence` | `Sendable` if the result is | never `Sendable` or `Shareable` at first, also inside other types and functions |
 | running, waking, closing, giving the result, releasing | on the home, or on the thread of the closer | only on the thread that started the task |
 | what another thread may do | end a wait, close, take the result | put a number or a sendable value into the queue. It never runs a release for this task. |
@@ -135,8 +135,9 @@ An object with the value and two numbers: owners, and weak ones.
 
 - The first answer is shared (part 0, section 7 of the compiler).
 - `selection/threads` answers whether a second thread can exist on .NET. It can if any function of the program is passed to a library whose facts do not exclude another thread, if a function of the program is an entry of a library, or if a task has its home in the pool.
-- When the last owner goes, the value is released first and then the weak ones find nothing. `upgrade` with an atomic count takes an owner only if the count is not 0, in one step.
-- The memory is freed by the collector when nobody has the object.
+- **The last owner.** The step of the count to 0 comes first, and from it on `upgrade` finds nothing. Only then the cleanup of the value starts, exactly once. So an `upgrade` from inside this cleanup finds nothing either, and no value comes back from 0 (RESOURCES in the specification).
+- `upgrade` with an atomic count takes an owner only if the count is not 0, in one step: it reads the count and exchanges it for one more, again if another thread was faster. Either it is first and the cleanup does not start, or it finds nothing.
+- The object with the counts lives until the cleanup has ended, also if the cleanup releases the last `Weak`. The cleanup has a reference to the object, and the collector frees it when nobody has one.
 
 ## 7. `Atomic` and `Mutex`
 

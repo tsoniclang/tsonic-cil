@@ -37,7 +37,7 @@
 
 A function is a static method. The receiver is the first input. The order of the inputs is that of the language.
 
-**Inputs** have the forms of [part 2](02-loans-and-releases.md), section 2. A small input that is lent for reading is a value only if no result and no stored loan needs its address. An owned input is a value up to 16 bytes, and above that a reference to a slot that the caller gives up. The caller does not use the slot again, so no copy is needed.
+**Inputs** have the forms of [part 2](02-loans-and-releases.md), section 2. A small input that is lent for reading is a value only if `Program` answers that no result, no stored loan and no comparison of places needs its address. Without this answer it is a reference. An owned input is a value up to 16 bytes, and above that a reference to a slot that the caller gives up. The caller does not use the slot again, so no copy is needed.
 
 **Results.** Up to 16 bytes, a result is returned in registers. A larger one is written through an address, the last input. The place `result` of the body is that address, so an object or an array is built directly at its destination.
 
@@ -47,7 +47,7 @@ A function is a static method. The receiver is the first input. The order of the
 | 64 bytes | 1.52 ns | 1.39 ns |
 | `int32[256]` | 199 ns | 126 ns |
 
-- **Which address.** The caller gives the final place if this is its first store and the call cannot fail, or if the place is a slot of the caller that is not used after a failure. In every other case it gives a temporary, and copies. So a failing call never leaves half a value behind in a place that somebody can see: `x = f()` with an old value in `x` uses a temporary.
+- **Which address.** The caller gives the final place only if nobody can see the place while the call runs, neither when it succeeds nor when it fails: it is a slot of the caller, this is its first store, no input of the call refers to it, and no handler, finalizer or release reads it after a failure. In every other case, also without a proof, it gives a temporary, and copies. So a failing call never leaves half a value behind in a place that somebody can see: `x = f()` with an old value in `x` uses a temporary. A field of an object and an element of a list are such places too. The same rule holds for an object or an array that is built part by part at its destination.
 - A body with several result slots (part 8 of the compiler) writes the one for the last `return` into the address. The others are locals.
 
 **Tail calls** are not promised.

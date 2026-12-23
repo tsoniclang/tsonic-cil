@@ -66,8 +66,7 @@ So there is no cache. Measured with the metadata library of .NET. The reader its
 | `object` | `Unknown` | `Unknown` |
 | `enum` | a class with constants, a value | the same |
 | `[Flags] enum` | the same with `with` and `has` | the same |
-| `struct` whose fields are all public and have a form, such as `Vector3` and `ValueTuple` | a value with these fields | the same |
-| any other `struct`, such as `CancellationToken`, `HashCode`, `DateTime` | a handle without `===`, see below | the same |
+| `struct`, such as `CancellationToken`, `DateTime`, `Vector3`, `ValueTuple` | a handle without `===`, see below. A public field is a method that reads it, and one that writes it. | the same |
 | delegate as an input | a function type | |
 | `T[]` | `Slice<T>`, copied; `owned<T[]>`, given away; or a handle `T_Array` | a handle, with `toList()` |
 | `ReadOnlySpan<T>`, `Span<T>` | `Slice<T>`, `mut<Slice<T>>` without a copy, section 5 | a loan, section 5 |
@@ -78,7 +77,9 @@ So there is no cache. Measured with the metadata library of .NET. The reader its
 | `decimal`, `Half`, `Int128` | a handle without `===`, with its operators | the same |
 | pointer, `dynamic`, `ref struct` other than the spans | left out | left out |
 
-**A `struct` with hidden fields is a handle without `===`** (part 14, section 5). Its copies are not known to be independent, and `struct` is no evidence for it: it can have a private list or stand for something that belongs to a thread. A missing reference in its fields proves nothing either, because a number can stand for something too. So neither `value` nor `identity` is stated. This holds for `DateTime`, `Guid` and `decimal` too: a list of types that are said to be values would derive ownership from names.
+**A `struct` is a handle without `===`** (part 14, section 5). Its copies are not known to be independent, and `struct` is no evidence for it: it can have a private list or stand for something that belongs to a thread. A missing reference in its fields proves nothing either, because a number can stand for something too. So neither `value` nor `identity` is stated. This holds for `DateTime`, `Guid` and `decimal` too: a list of types that are said to be values would derive ownership from names.
+
+**Public fields are no evidence either.** `struct Slot { public int Index; }` can name a place that belongs to one thread, and `struct Row { public List<int> Items; }` shares its list with every copy. For a value the library would have to state that a copy is independent, and each field would need a rule of its own. The metadata say neither. An `enum` is a value: it is a number, and its type gives the number names only.
 
     const a = source.Token;       // CancellationToken, a struct with a hidden reference
     const b = a;                  // allowed: two names
@@ -92,7 +93,7 @@ What .NET adds to the rules for handles:
 - A method that .NET does not mark as `readonly` can change the value in its place and takes the receiver by `mut`: `hash.Add(1)` with a `HashCode`.
 - Its own comparison is described from its exact metadata: `Equals` with an input of the same type, and `op_Equality` under this name if there is no such `Equals`. `===` is not declared by a class in the language.
 
-Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47 have only public fields and are values, as an `enum` is: everything in them is visible, so whoever has one can take it apart into numbers and make it again.
+Of the 429 public structs of .NET 11, 47 have only public fields. All 429 are handles.
 
 **Members** have the forms of part 14, section 7. For .NET: a receiver of an extension method is the first input; `params` is one overload with a list and those with 0 to 3 values.
 
@@ -104,7 +105,7 @@ Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47
 
 | Fact | From |
 | --- | --- |
-| `category` | class, interface, delegate, `struct` with hidden fields: `handle`. `enum`, `struct` with public fields only: `value`. Never `owner` or `view`. |
+| `category` | class, interface, delegate, `struct`: `handle`. `enum`: `value`. Never `owner` or `view`. |
 | `identity` | `yes` for a class, an interface and a delegate. Not stated for a `struct`. |
 | `copies` | never stated, because it is about an `owner`, and .NET has none |
 | `requires` | `nothing`, a text, or the operation is left out with the reason: see below |
@@ -114,8 +115,8 @@ Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47
 | `ends` | no, if `DoesNotReturn` |
 | `accepts` | `native` |
 | `calls` | the careful values, because .NET says nothing better. Part 14, section 9 does not support a function that can be called on another thread at first. **So until then no function of the program can be passed to .NET**, except to a C# file whose `rules.json` states that it is called on the same thread, one call at a time. |
-| `sendable`, `shareable` | no for everything with the category `handle`. For a value they follow from its visible fields. |
-| `thread` | any. .NET has no thread that a call must come from, except for libraries for windows, which are left to their author. |
+| `sendable`, `shareable` | no for everything with the category `handle`. An `enum` is a number. |
+| `thread` | the thread of the program, for every library: `main` runs there, every object that the program makes is made there, and a handle cannot leave it. `any` needs evidence of its own: a `rules.json`, or an entry in `libraries/guarantees` that names a type of the pinned framework and the sentence of its documentation which allows calls from every thread. That a call is safe for memory is no such evidence, and neither is an acknowledgement with `unsafe`. |
 | `keeps` | yes, except for `ref struct` and references |
 | `contains` | the type parameters, for a generic class |
 
@@ -152,11 +153,23 @@ There is no setting by which a project can trust a library.
 **A package that nobody answers for** is the last line. Its operations are described, and each call has to be acknowledged:
 
     import { Markdown } from "Markdig";
-    const html = unsafe(() => Markdown.ToHtml(text));     // requires: "Markdig 0.38 is not known to be safe for memory, nor are the objects that it returns"
+    const html = unsafe(() => Markdown.ToHtml(text));
 
-- **The text** has the name and the version of the package that contains the module. This also holds for a part of .NET outside of the pinned framework, such as ASP.NET.
+- **The text** says what the author of the program answers for. `libraries/safety` puts it together from these parts, each only where it applies:
+
+  | Part | For `Markdown.ToHtml(string, MarkdownPipeline)` |
+  | --- | --- |
+  | the exact operation, the package and its version | `Markdig.Markdown.ToHtml(string, MarkdownPipeline)` of the package Markdig 0.38.0: |
+  | what is not proved | nothing proves that its code uses memory correctly. |
+  | the conditions that are known | No condition for its inputs is known. |
+  | what the author answers for: the call | With `unsafe` you answer for this call, |
+  | what the library can keep: each input with an object, by its name | for what the library does later with `pipeline`, which it can keep, |
+  | what comes back, if it is an object or contains one | here nothing, because the result is a text. For `Build()`: and for everything that the returned `MarkdownPipeline` does later, also when it is called through a type of another library. |
+
+- **Known conditions.** The metadata of a module without rules state none. The text says that none is known, and not that there is none.
+- **The package** is the one that contains the module. This also holds for a part of .NET outside of the pinned framework, such as ASP.NET.
 - **Every operation has it:** a function, a constructor, a method, the reading and writing of a property. A constant and an `enum` have none, because no code of the package runs.
-- **Left out all the same** is what an acknowledgement cannot repair: a member that the second line excludes because of its signature, members for reflection, types that must be derived from, and what does not work with NativeAOT.
+- **Left out all the same** is what an acknowledgement cannot repair: a member that the second line excludes because of its signature, members for reflection, types that must be derived from, and what does not work with NativeAOT. The text never takes the place of a fact. If it is not known where a loan goes, whether two inputs can be the same place, how long something lives, how a function is called, how something is released, on which thread it has to run or how it settles, the operation is left out.
 - **The way without `unsafe`** is a small C# file around the package with a `rules.json`, for which its author answers.
 - Why the metadata are not asked for more: a missing `UnverifiableCode` proves nothing, and neither does a list of instructions. With a verification of all types, 3 of 83 packages would pass.
 
@@ -167,6 +180,25 @@ There is no setting by which a project can trust a library.
     stream.ReadByte();                                    // Stream belongs to the framework: no unsafe
 
 In the last line code of the package can run, because its class can override `ReadByte`. The compiler cannot see that. So the acknowledgement of the call that returned the object covers what the object does later, and the text says so. The same holds for a delegate that comes back: it is a handle, and `Invoke` belongs to the module of the delegate type.
+
+**Steps without a place for `unsafe`.** Some operations run without a call in the source. If such an operation belongs to a package that nobody answers for, it is left out. The acknowledgement of an earlier call does not cover it, although that call returned the object.
+
+| Step | For a class of such a package |
+| --- | --- |
+| a method that supplies a requirement of an interface | the class does not implement this interface in the description. The method itself is described, and a call of it is acknowledged. If the framework supplies the requirement, by a method that is inherited and not overridden, the class implements the interface. |
+| a round of `for…of`, by index or by `GetEnumerator`, and its end | the class cannot be the source of a loop. `Count()` and `get(index)` can be called with `unsafe`. |
+| waiting for a result, once `protocol` exists | the asynchronous function is left out |
+| an automatic release | .NET has none: every object is a handle, and `Dispose` is a call |
+| a conversion | `op_Implicit` is described as a static method with this name and never runs by itself. `asBase()` and `===` run no code of a library, so they need no condition. |
+
+    const rows = unsafe(() => table.GetRows());           // Rows is a class of the package
+    for (const row of rows) { … }                         // refused, with the reason: Rows has no iteration
+    const count = unsafe(() => rows.Count());
+    for (let i = 0; i < count; i++) { const row = unsafe(() => rows.get(i)); … }
+
+A small C# file with `rules.json` can offer each of these steps. The reason of the omission names the step, the package, its version and this way.
+
+**This is another case than `stream.ReadByte()` above.** There the source has a call of an operation of the framework, which has no condition. That the object behind it comes from the package is part of what the author acknowledged when it was returned. Here the operation itself belongs to the package.
 
 **Functions that such a package calls.** What runs is a function of the program, which has been checked. The acknowledgement is about memory only and says nothing about when, how often and on which thread the function is called. So `calls` has the careful values, as for the framework, and such an operation is not supported at first. A C# file can state better values.
 
@@ -181,7 +213,8 @@ In the last line code of the package can run, because its class can override `Re
 
 - A result with a loan (`ref`, `Span<T>`, another `ref struct` with a form) can come from: each input that is a reference and not `scoped`; **each input that is a span by value** and not `scoped`; a receiver that is a span; the receiver of a `struct` as a reference only with `UnscopedRef`. `text.AsSpan().Slice(2)` is the usual case: no `ref` anywhere, and the result has the origin of the receiver. All of them are origins in the text.
 - This is asked only for modules in the first line of question 1. In all others a function with a reference or a span is left out.
-- If no input can be the origin, the result refers to something in the library. It is left out. The same for a loan of the inside of a handle.
+- If no input can be the origin, the result refers to something in the library. It is left out. The same for a loan of the inside of a handle, and for a result that goes further than its origin can be written in the text.
+- **A loan never points into a converted value** (part 14, section 7). A text goes to .NET as the object that it is, so the span of `text.AsSpan()` points into the text itself, and its origin is the input. An input that is copied on the way, such as a list for `T[]`, cannot be an origin, and an operation whose result could refer to it is left out.
 - If a call could store a loan in another input, the operation is left out: an input `ref` or a changing receiver of the type `ref struct`, together with another input that has a loan.
 
 **3. Who else can use the place at the same time?** C# allows two spans for change of the same array. So nothing about this comes from .NET. The checker sees `mut<Slice<T>>` as the only access for the time of the loan, on our side of the call. A loan for change as a result has its origin for change, so a second one cannot exist while it lives.
@@ -218,13 +251,13 @@ In the last line code of the package can run, because its class can override `Re
 
 Of the 121 public classes and interfaces of .NET 11 that can be enumerated, 23 have an index. The other 98, such as `Dictionary`, `HashSet`, and the result of `File.ReadLines`, have only `GetEnumerator`.
 
-**With an index.** `Count` and the indexer are described as what they are. The indexer returns a value and gives no loan of the inside of the list. In a loop, this value is put into a slot of the round, and `item` is a loan of this slot, for one round. Such a class never supplies `Indexed<T>`, because `at` promises a loan that lives as long as the source. How a description states this is missing ([part 8](08-shared-compiler.md), M7). Until then such a class has `Count` and `get` and no `for…of`.
+**With an index.** `Count` and the indexer are described as what they are. The indexer returns a value and gives no loan of the inside of the list. In a loop, this value is put into a slot of the round, and `item` is a loan of this slot, for one round. Such a class never supplies `Indexed<T>`, because `at` promises a loan that lives as long as the source. How a description states this is missing ([part 8](08-shared-compiler.md), M7). Until then such a class has `Count` and `get` and no `for…of`. A class of a package that nobody answers for stays without it (section 5).
 
 **With `GetEnumerator`.** The form is in part 14, section 7.
 
     for (const line of File.ReadLines(path).GetEnumerator()) { … }
 
-The method is **left out until its protocol is defined** there. The answers of .NET for it:
+The method is **left out until its protocol is defined** there, and after that for a package that nobody answers for (section 5). The answers of .NET for it:
 
 | | .NET |
 | --- | --- |
@@ -268,14 +301,14 @@ Who uses each function of part 11 of the compiler, and what .NET puts in. `comma
 | `omitItem`, `omittedInput` | reader | the reason of the table in part 14, section 7. Inputs with a form get their type. `never` is stated only where it is proved that nothing can make the type: for pointers, and for a `ref struct` without a form that no described function returns, such as `AppendInterpolatedStringHandler` for `StringBuilder.Append`. |
 | `nameItems`, `nameItem` | reader | for a file with a C# file beside it: each declaration gets the id of the method in the compiled assembly |
 | `stateFact` | reader | `category` for each class, by section 4; `ends`, `accepts`, `escapes`, `provided`, `open`, `sendable`, `shareable`, `keeps` as in section 5. `fails` and `copies` are not stated. `identity` is `yes` for the category `handle`, except for a `struct`. |
-| `stateCondition` | reader | for a generic `struct` with public fields of the type `T`, such as `ValueTuple` |
+| `stateCondition` | nobody | only a generic value would need it, and .NET has none |
 | `stateWrites` | reader | `ref`, `out` |
 | `stateCalls` | nobody for libraries | the careful values hold. A `rules.json` of a C# file can state better ones. |
-| `stateRequires`, `stateThread` | reader | `nothing` where section 5 allows it; `any`. An operation without `requires` is not declared but left out. |
+| `stateRequires`, `stateThread` | reader | `nothing` where section 5 allows it, and a text for a package that nobody answers for. `program`, or `any` with the evidence of section 5. |
 | `stateContains` | reader | for each handle: its type parameters, or `nothing` |
 | `stateRelease`, `stateUses` | nobody | .NET has no owners in the sense of part 14. For `T` the careful values hold. |
 | `stateText`, `stateNumber`, `stateTruth` | nobody for libraries | .NET has `enum` for this, which is a class with constants |
-| `stateSupplies` | reader | the method for each requirement, from the table of implemented methods of the class |
+| `stateSupplies` | reader | the method for each requirement, from the table of implemented methods of the class. No row if one of these methods has a condition; then the class does not implement the interface. |
 | `stateNote` | reader | the first sentence of the XML documentation, if the file is there |
 
 **Links.** The comparison of the ids in `Program` with the table of links is shared (part 0, section 7). `selection/links` adds what only .NET has: for each link the assembly that defines the member, the one that forwards it and the exact signature, and whether .NET can take the closed types for this method.
