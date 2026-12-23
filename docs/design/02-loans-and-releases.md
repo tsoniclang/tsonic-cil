@@ -77,7 +77,7 @@ Four questions, in this order. Each one uses only answers of the ones before.
 
 **2. Which loans need an address?** A loan needs one if
 
-- it is `mut`, or a slice, or a loan of an interface value or of a function, or its type is larger than 16 bytes, has an `Atomic` in place, or is a value of a library whose size is not known;
+- it is `mut`, or a slice, or a loan of an interface value or of a function, or its type is larger than 64 bytes, has an `Atomic` in place, or is a value of a library whose size is not known;
 - **or a loan that is made from it needs one**, and the step between the two does not go into another object.
 
 The second point goes backwards over the whole program: through results, loans of loans, captures, interface members and function types, to the slot at the origin. All members that one call can reach have one answer, because the caller cannot know which one it is.
@@ -88,7 +88,7 @@ The second point goes backwards over the whole program: through results, loans o
 
 A slice of a list is different: `a: int32[]` can still be passed as its block and its count, because the slice refers to the block and not to them.
 
-**3. Which loans can be a value?** A loan for reading that needs no address by question 2. It is one as an input or a result of up to 16 bytes, and in a stored type up to 64 bytes. Between 17 and 64 bytes it is a reference on the way, and its bits are copied where it is stored: `() => pixel.red` with a small `Pixel` stores the bits. They may be copied for the time of the loan, because nobody can change the place. This is no copy in the sense of the language: the borrower releases nothing.
+**3. Which loans can be a value?** A loan for reading that needs no address by question 2. It is one as an input or a result of up to 16 bytes, and in a stored type up to 64 bytes. Between 17 and 64 bytes it is a reference on the way, and its bits are copied where it is stored. The loan that such a reference is made from is a reference too, because the place around it is at least as large. Example: `() => pixel.red` with a small `Pixel` stores the bits. They may be copied for the time of the loan, because nobody can change the place. This is no copy in the sense of the language: the borrower releases nothing.
 
 **4. Which of the others are stored?** All marks start as "no" and are only ever set. The rules are repeated until nothing changes. No rule asks for a missing mark, so the result does not depend on the order.
 
