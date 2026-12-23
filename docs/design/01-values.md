@@ -175,11 +175,47 @@ The native compiler does not keep a value in registers if its fields overlap. So
 | --- | --- |
 | number, text, handle, function without captures | the bits. For a handle that is a `struct` this says nothing about what the copies have in common. |
 | class whose fields are all of these, if the compiler allows the copy | the bits |
-| class with a list, a map, a block or a `Shared` | the function `copy` of this type, made by `emit/helper` |
-| list, map, block | a new block with copies of the elements |
-| `Shared` | the same object, one owner more |
+| eligible class or record with a field requiring a copy helper | the helper from `emit/helper` copies the owned fields in layout order and preserves read loans |
+| `Shared` | acquire another owner under the count policy of [part 4](04-tasks-and-threads.md) |
+| union or optional value | dispatch on the active arm or presence using the layout from sections 6 and 7 |
 
-Copying the bits needs two things: the compiler has a `Copy` here, and `layout` has shown that the form of the type has nothing that needs more. Neither follows from the other. A `Copy` of a class of up to 4 KB copies its bytes. A C# program with a `struct` does the same.
+A small value can still own a counted handle. Size alone never authorizes a
+bitwise copy. Use the shared compiler's explicit-copy capability for each
+closed arm ([part 8](08-shared-compiler.md), M12). Layout then determines
+whether that operation needs just the value, a retain or a helper. An
+ordinary move of a list, map or block transfers its ownership.
+
+### Copying after a test
+
+A core `Copy` can still have the type of the whole union when `is` has
+ruled out some members. The source place retains its full representation.
+`layout/union.ts` records the available copy operation beside each arm.
+`emit/helper` branches on the original tag. Keep all arm numbers, field
+offsets, presence tests, widening maps and release paths unchanged.
+
+- A member without a copy has no copy branch and creates no dependency on
+  a helper. This includes a class with a mutable loan. Where a tag would
+  reach no valid branch, use the internal invariant failure path before
+  copying or publishing a payload. Never return the source as a fallback.
+- For an eligible active arm, read just that payload. Copy owned storage
+  as its layout directs. For a read loan preserve the same reference, or
+  the same base object and offset for a stored loan. The pointee may be a
+  list with no copy. Its contents do not belong to the enclosing value.
+- Complete the new payload before writing its tag. A copied `Shared` has
+  the retain required by its layout. If the representation uses ordinary
+  scalar copying, issue the corresponding load and store. No access to
+  an inactive reference field or padding is needed.
+
+**Required cases for the union slice.** Compile a union containing a class
+with a list and a union containing a class with a mutable loan and a
+changed counter. Exclude those classes with `is` and copy the remaining
+arms. Neither excluded class needs a copy helper. Repeat inside a record.
+For the positive case use a `Copyable` class with a read loan to a list
+and an owned counter initially zero. Increment the counter on the copy.
+The original counter stays zero and both views still see the same list.
+`100 * original.count + copied.count` must be 1. Check the tag through
+widening, and balance one added owner against one release for `Shared`.
+Run these under both the JIT and NativeAOT.
 
 ## 9. Constants
 

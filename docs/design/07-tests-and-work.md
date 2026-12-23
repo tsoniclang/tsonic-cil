@@ -18,7 +18,7 @@
 | test/size | the counted and the final size of every closed type; 256 views with a loan of each size; a `struct` of a library with an unknown layout as a field, an element and an arm |
 | test/shared | the step to 0, an `upgrade` from inside the cleanup, a cleanup that releases the last `Weak`, and an `upgrade` on another thread at the same time, 1,000,000 times |
 | test/release | the body fails with E and two releases then fail with A and B: the order of all steps and the final error, in one function, through 50 calls, in the loop of a type that contains itself, and while a task and a sequence close; a replacement whose release fails; a chain, a tree and a deep tree with work after each child, each with 1,000,000 nodes, compared with the order of the interpreter; each release once |
-| test/tasks | a task that nobody awaits wakes another one; a close while a wake-up is in the queue; a result after the close; a chain of 1,000,000 tasks that end; closing while the task runs on another thread |
+| test/tasks | Owner-thread checks of part 4 section 4, a task that wakes another one, close racing a worker delivery, late cleanup, a chain of 1,000,000 tasks that end |
 | test/random | random programs, compared with the interpreter of the compiler |
 | test/numbers | all operations near the limits of each width, against the interpreter |
 | test/guarantees | the list of `libraries/guarantees` against the reference pack of .NET 11.0: every name exists, and every type of an interop namespace in a module without rules is either in the list or in a second list with the reason why not |
@@ -51,7 +51,7 @@ Each slice ends with whole programs that run natively and with its tests. Slices
 | | Contents | First program that runs |
 | --- | --- | --- |
 | 1 | `metadata` for writing, tree, printer, project file, runtime with `Fault` and `Start`, selection. Numbers, booleans, texts as values, functions, branches, loops, classes, fields, loans for change and for reading, module constants, results at an address. One external function that prints, with a link written by hand. | `tick` with `Pixel` from the README of the compiler, a matrix, prime numbers, each with `main` |
-| 2 | moves, releases, regions, flags, errors with their text, `try`, unions, absence, fixed arrays, numbers as text | the cases with a recorded order of releases |
+| 2 | moves, releases, regions, flags, errors with their text, `try`, unions with per-arm copies (M12), absence, fixed arrays, numbers as text | the cases with a recorded order of releases |
 | 3 | interfaces, function values, captures in frames and objects, stored loans, bridges | the samples for type constructors |
 | 4 | `Shared`, `Weak`, `Atomic`, `Mutex`, external functions with their contracts | a shared counter with one thread; with two as soon as part 14 supports a function that is called on another thread |
 | 5 | bodies that wait, sequences, the loop | two tasks that wake each other |

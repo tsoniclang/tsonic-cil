@@ -10,6 +10,7 @@ Compared with `tsonic` at commit 329e47e7b. What was accepted after it on 2026-1
 
 | | Request | Stands in |
 | --- | --- | --- |
+| A1 | Tasks and both sequence types stay on their starting thread. See [the owner loop](04-tasks-and-threads.md). | Part 9 section 6, frontend `3be97f557`. The native implementation is pending. |
 | A2 | an omitted overload with an input that nothing fits: the type `never` | part 11, "Descriptions", under kinds |
 | A3 | functions with `ref` and `Span`; unsafe functions with plain numbers | part 14, section 6, guarantees of .NET |
 | A4 | the caller chooses what an instance of a library is | part 11, "Identity" |
@@ -35,7 +36,7 @@ Compared with `tsonic` at commit 329e47e7b. What was accepted after it on 2026-1
 | C7 | the reader for .NET is written in Tsonic | part 13, section 9. New |
 | C8 | `declareType` for the head of a class | part 11, "Descriptions". New |
 
-Part 0, section 7 answers three more questions that this backend uses: who made a task or a sequence ([part 4](04-tasks-and-threads.md), section 3), whether an owner of a `Shared` can reach another thread (section 6 there), and how a program ends ([part 3](03-functions.md), section 7). That no loan crosses a wait, whatever is decided about threads, is in part 9, section 6.
+Part 0, section 7 answers three more questions that this backend uses: who made a task or a sequence ([part 4](04-tasks-and-threads.md), section 3), whether an owner of a `Shared` can reach another thread (section 6 there), and how a program ends ([part 3](03-functions.md), section 7). Part 9 section 6 covers caller loans across a wait.
 
 ## 2. Missing in the shared text
 
@@ -43,27 +44,11 @@ Part 0, section 7 answers three more questions that this backend uses: who made 
 | --- | --- | --- | --- |
 | M7 | `for…of` over a class of a library whose index gives a **value** | part 14, section 7; part 15, section 1 | `at` of `Indexed` gives a loan, and the indexer of .NET gives none. The value has to stand in a slot of the round. 23 classes of .NET have an index. |
 | M9 | two things for the shared cases | part 12 | the external functions with which a program prints, the same in every backend; and output files with bytes, because the result here is an assembly and not a text |
+| M12 | Explicit copy available for an individual closed type | Agreed, publication pending | Use the public query backed by `Layouts.expand` and `supportsCopy` with `explicitCopy`. `Copy` can name the whole union after narrowing. Implicit-copy and release duties alone cannot distinguish explicit-only copies from move-only values. Never derive a replacement locally. |
 
 ## 3. Open: decisions of Jeswin
 
 The design fits every answer. What changes with it is named.
-
-### A1. What may live across an `await`
-
-**Today:** everything that lives across a wait is `Sendable` (part 9, section 6). .NET says of no class whether two threads may use it, so no handle can:
-
-    const client = new HttpClient();
-    const first = await client.GetStringAsync(a);
-    const second = await client.GetStringAsync(b);      // SEND01 at `client`
-
-**Recommendation:** a task stays on the thread that started it, and what lives across a wait needs no capability. Conditions:
-
-1. `Task` and `AsyncSequence` are neither `Sendable` nor `Shareable` at first, also inside other types and functions.
-2. Going on, closing, giving the result and releasing happen on the thread of the task. Another thread can only leave a sendable value or a sign.
-3. All checks where something really goes to another thread stay, and so does the rule that no loan crosses a wait.
-4. A thread without a loop that starts a task needs a rule.
-
-**What it changes here:** the table in [part 4](04-tasks-and-threads.md), section 4. **Cost:** a program that needs several processors for its tasks starts several threads.
 
 ### A6. An `await` of something that has ended
 

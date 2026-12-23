@@ -84,43 +84,71 @@ An item is written to an address that the loop gives. The answer is a number, so
 
 **A loan across a wait.** There is one case: a temporary without a name is lent to a call that has another input with a wait, `use(new P(1), await step())`. The temporary is saved with the indexes and other values that the loan was made with. After the wait the loan is made again from the new place and these values. No call and no index is computed a second time. `Program` says which place it is. No other loan crosses a wait (part 9, section 6 of the compiler). The frames of this backend rely on that.
 
-## 4. On which thread a task goes on
+## 4. Owner thread and host entry
 
-**The rule of today** is in part 9, section 6 of the compiler: a task can go on in another thread, so everything that lives across a wait is `Sendable`.
+The shared contract is part 9 section 6 at `3be97f557` in the compiler. The
+following applies when the backend takes that revision or a successor.
+The backend's earlier compiler pin does not yet enforce this contract.
 
-**What this backend does with it.** Each task has a home, where it goes on:
+The shared compiler rejects transfer of `Task`, `Sequence` and
+`AsyncSequence` even for a `Sendable` result or item. Check this in
+direct uses, a record field and a captured value. To run work on
+another thread, transfer the inputs and start a new task there.
 
-| Started | Home | One step |
-| --- | --- | ---: |
-| on the first thread | the loop of `main` | 9.7 ns, 720 ns if the loop sleeps and another thread wakes it |
-| on another thread, for example in a function that .NET calls | the pool of .NET | 151 ns |
+**Entry.** Install `Loop` on the thread starting the application before
+invoking code that can start tasks, even for a void entry. At an exported
+async entry, obtain the active loop on the calling thread before any
+user code runs. A host dispatcher is usable only if its contract guarantees
+execution on this exact thread for the lifetime of the task. A general
+`SynchronizationContext.Post` gives insufficient evidence. Refuse a
+missing or incompatible loop with an error identifying the required
+loop before any observable action by the body. A
+per-call temporary pump cannot outlive an exported suspended result.
 
-- The loop is right under this rule, because "can go on in another thread" does not ask for it. It is faster, and two tasks of the first thread never run at the same time.
-- **Several threads.** A task can be awaited or closed on another thread than its home, and can run at that moment. So its state is one number that is changed with `Interlocked`: waits, in the queue, runs, closes, ended. The one who waits is stored in the task by one exchange. Whoever changes "waits" to "closes" runs the cleanup, on its own thread. If the task is running, the closer waits until it has reached its next wait or its end. **Reason:** after a close, everything is released, and its error belongs to the closer. **Danger:** if the closer holds a lock that the task wants, both wait forever. A C# program that joins a thread with a lock in hand has the same problem.
-- If the program can have only one thread (`selection/threads`), the state is an ordinary field and there is no waiting.
+**Running.** Store the owner loop with each suspended frame. Stepping,
+resuming, closing and releasing the frame or its result all run there.
+Apply the same rule to both kinds of sequence. The owner alone changes
+frame state. Queue ready steps in arrival order and dispatch iteratively.
+A completion on another thread may deliver a token or a transferable
+payload under a checked native protocol. It never calls into a frame.
+Build any thread-bound result or error on the owner. A handle can thus
+stay in an owned slot across a wait. The verifier's rules for live loans
+and actual transfers between threads still apply.
 
-**Open** ([part 8](08-shared-compiler.md), A1; decision of Jeswin): a task stays on the thread that started it, and what lives across a wait need not be `Sendable`. If it is approved, this changes here:
+**Race with close.** Keep the native registration alive for both the
+producer and the loop. The first transition from waiting to delivered or
+closed wins under the queue lock. Reject a stale generation. Delivery
+that wins transfers its payload to the loop. If close precedes consumption,
+the owner releases that payload. Close that wins never waits for a new
+step of the frame. Late native values require the protocol below. No
+release or user callback runs under the lock.
 
-| | Today | With the proposal |
-| --- | --- | --- |
-| what lives across a wait | `Sendable`. No handle of .NET is, also no `struct` such as `DateTime`. | anything without a loan |
-| `Task`, `AsyncSequence` | `Sendable` if the result is | never `Sendable` or `Shareable` at first, also inside other types and functions |
-| running, waking, closing, giving the result, releasing | on the home, or on the thread of the closer | only on the thread that started the task |
-| what another thread may do | end a wait, close, take the result | put a number or a sendable value into the queue. It never runs a release for this task. |
-| state of a task | changed with `Interlocked`, closer can wait | an ordinary field. The queue is the only thing that two threads use. |
-| started on a thread without a loop | goes on in the pool | has to be settled with the proposal: such a thread needs a loop, or a start there is an error |
-| a server with several processors | tasks on the pool | several threads, each with its own loop |
+**Shutdown.** Distinguish a registration that can advance the entry
+from an outstanding delivery that still needs cleanup on the owner.
+On close retire the former immediately. Keep the latter in an independent
+set until consumed or cancellation is acknowledged. Drain those releases
+on the owner before detaching the loop. A producer may release a late
+payload itself only under an explicit protocol. A token alone never
+revives a closed frame.
 
-Everything else in this part is the same in both cases.
+**Proof before the async slice.** In a native prototype record the thread
+of entry, resumption, finalization, delivery and disposal, including a
+native completion on a worker. Cover two independent loops, a host
+dispatcher without affinity, a host without a loop, completion during
+registration, and both orders of close and delivery. Check that rejected
+entry runs no user code. Repeat with an owned non-transferable handle,
+a generator and an async generator. Record the cost of same-thread steps,
+cross-thread wakeups and allocations separately. The measurements in
+section 2 do not certify this protocol.
 
 ## 5. Tasks of libraries
 
 **Left out until the fact `protocol` exists** ([part 8](08-shared-compiler.md), C3). This is what .NET can do then:
 
-- **A `Task<T>` of .NET as ours.** If it has ended, its result is there. Otherwise the object that waits registers itself, and the library thread that ends the task only puts a wake-up into the queue of the home. The result is read there. Neither the context of .NET nor its scheduler is used.
+- **A `Task<T>` of .NET as ours.** Use the registration and owner loop in section 4. A worker may report readiness. The bridge must also prove that the result can be transferred to the owner or completed there. A token cannot make an arbitrary thread-bound object transferable.
 - Its error becomes a `Fault` with the text of the first inner exception.
 - **Inputs, closing, a late result:** the answers of .NET are in [part 8](08-shared-compiler.md), C3. So a function with a loan as an input stays out, such as `ReadAsync(Memory<byte>)` on a list of the program: after a close the library would still write into the list. .NET has no general way to stop the work. A program that wants that passes a `CancellationToken`.
-- **Our task as a `Task<T>`**, for a library that asks for one: an object of .NET's `TaskCompletionSource` that ends with ours.
+- **Our task as a `Task<T>`.** A `TaskCompletionSource` can publish an independent, transferable outcome to a library if its protocol covers completion, disposal and late results. The Tsonic frame stays with its owner.
 - **`IAsyncEnumerable<T>` is left out.** Its `DisposeAsync` can wait, and a close of ours ends when it returns.
 
 ## 6. `Shared` and `Weak`
@@ -134,7 +162,7 @@ An object with the value and two numbers: owners, and weak ones.
 | atomic count | in every other case | 3.12 ns |
 
 - The first answer is shared (part 0, section 7 of the compiler).
-- `selection/threads` answers whether a second thread can exist on .NET. It can if any function of the program is passed to a library whose facts do not exclude another thread, if a function of the program is an entry of a library, or if a task has its home in the pool.
+- `selection/threads` must account for host entries, callbacks and native producers with access to shared state. Each task remaining on its owner does not prove the process has only one thread.
 - **The last owner.** The step of the count to 0 comes first, and from it on `upgrade` finds nothing. Only then the cleanup of the value starts, exactly once. So an `upgrade` from inside this cleanup finds nothing either, and no value comes back from 0 (RESOURCES in the specification).
 - `upgrade` with an atomic count takes an owner only if the count is not 0, in one step: it reads the count and exchanges it for one more, again if another thread was faster. Either it is first and the cleanup does not start, or it finds nothing.
 - The object with the counts lives until the cleanup has ended, also if the cleanup releases the last `Weak`. The cleanup has a reference to the object, and the collector frees it when nobody has one.
@@ -162,9 +190,10 @@ Keep `project/start.ts` as the only writer of the entry method.
 can return a task and an async body can have a void result slot. In both
 cases the published signature decides. No launcher is added to a library.
 
-Keep the existing void call. For a task, install the first thread's loop
-before calling the selected method, which may immediately register work.
-Within the entry's protected body the generated IL has this order, with
+Install the loop before calling either form of entry. Keep the ordinary
+void call. Its tasks must be awaited by another task or closed by the
+time it returns. Run the loop for a void entry only when a library has
+registered work. For a task entry, generate the following IL order with
 an empty stack on every exit.
 
     enter the loop
@@ -172,7 +201,7 @@ an empty stack on every exit.
         call the selected method once
         call Start.Run with the returned wait
     finally
-        detach the loop and retire registrations
+        retire waits, drain owner-only cleanup, then detach the loop
     store exit code zero
     leave to the common return
 
@@ -192,7 +221,7 @@ of work. The following operations share the same synchronization as the
 decision to sleep.
 
 * Register a source for the current wait generation before exposing a
-  callback to a timer, worker or library. Count a submitted pool operation
+  callback to a timer, worker or library. Count a native operation
   until its outcome is queued or it withdraws. A suspended frame waiting
   only on another suspended frame is not itself a source of progress.
 * `runtime/LibraryTask.cs` arranges the registration before subscribing.
@@ -204,10 +233,11 @@ decision to sleep.
   entry is incomplete and the queue, inbox and live source set are all
   empty, signal a stalled entry through the existing error path. Otherwise
   wait for a change and recheck under the same lock. No deadline applies.
-* Shutdown detaches outstanding registrations and removes queued values
-  under the lock. Invoke continuations and release discarded values after
-  unlocking. A late producer follows the library's late-result contract.
-  It cannot resume a retired frame.
+* At shutdown first drain any owner-only cleanup from section 4.
+  Remove queued values and detach remaining registrations under the
+  lock. Release discarded values after unlocking. A late producer
+  follows the library's late-result contract. It cannot resume a retired
+  frame.
 
 ### Proofs
 

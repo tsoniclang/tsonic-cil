@@ -184,7 +184,7 @@ The runtime form needs `runtime-async=on` in the project and no preview switch.
 ## 12. Not tried yet
 
 - The choice of the forms of loans as an algorithm. Only its results were written by hand.
-- Closing a task that runs on another thread at this moment.
+- Closing a task on its owner while a native worker delivers a result, including a late result requiring disposal on the owner.
 - The release in a loop with errors in between, and for tasks.
 - An async generator as a whole: time and memory.
 - `for…of` over a set, `split` of a slice, `asNumber` for all pairs of types.

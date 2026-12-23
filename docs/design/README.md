@@ -39,10 +39,10 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | over any other class of a library | `GetEnumerator` as a `Sequence` | 6.8 | no | left out until its protocol is defined |
 | release on `break`, `return`, error | item, then `Close` of the sequence, once: in the plan on normal ways, in `fault` on an error | 3.10, 2.6 | yes, `break` | - |
 | `function*`, `yield`, `yield*` | a body with a state; the inner sequence is a field of the state | 4.3 | yes, without `yield*` | - |
-| `async function`, `await` | runs in the frame, an object at the first real wait | 4.2 | yes, both forms of A6 | **A6** and **A1** (Jeswin) |
-| async methods | the same, the receiver is the first input | 4.3 | as functions | A1 |
-| async arrows | the same, captures are lent; what is needed later is copied into the object of the call | 4.3 | no | A1 |
-| `async function*`, `for await` | step that can wait, no task object; state number | 4.3 | no | A1, A6 |
+| `async function`, `await` | runs in the frame, an object at the first real wait | 4.2 | yes, both forms of A6 | A6, owner loop pending |
+| async methods | the same, the receiver is the first input | 4.3 | as functions | owner loop pending |
+| async arrows | the same, captures are lent; what is needed later is copied into the object of the call | 4.3 | no | owner loop pending |
+| `async function*`, `for await` | step that can wait, no task object; state number | 4.3 | no | A6, owner loop pending |
 | their close | table of states, one ordinary call; nested ones in a loop | 4.3 | going on in regions: yes; closing: no | - |
 | asynchronous functions of a library | the task of .NET registers our object | 4.5 | the change of thread: yes | **C3**: left out until `protocol` exists |
 
@@ -79,7 +79,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | `comptime(…)`, module constants | literal, data in the assembly, or a field filled before `main` | 1.9 | yes | - |
 | static parameters | gone: a constant in each closed instance | 1.9, 3.2 | not needed | - |
 | `Movable`, `Copyable`, `ImplicitlyCopyable` | nothing; `Move` and `Copy` are operations of core | 1.8, 2.5 | yes, moves | - |
-| `Sendable`, `Shareable` | nothing, except for the kind of count of a `Shared` | 4.6 | - | A1 |
+| `Sendable`, `Shareable` | nothing, except for the kind of count of a `Shared` | 4.6 | - | shared part 9 section 6 |
 | `Shared`, `Weak` | object with a count: none, plain or atomic | 4.6 | yes | - |
 | releases of values that contain themselves | a loop with pending work | 2.6 | yes | **A13** (Jeswin) |
 | `Atomic` | field in place with `Interlocked` | 4.7 | no | - |
@@ -90,7 +90,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | Feature | Form in CIL | Section | Measured | Open |
 | --- | --- | --- | --- | --- |
 | `Unknown` | a value with one `object`, tests of the type | 6.9 | yes, two tests | - (no handle of .NET can become one) |
-| handles | the object | 1.2, 6.4 | not needed | A1 |
+| handles | the object | 1.2, 6.4 | not needed | host delivery requires evidence |
 | plain values that cross | a copy of the bits; lists and arrays by element; text with a check for half pairs | 6.4, 6.6 | the check: yes | - |
 | `struct` | a handle without `===`, in the form of its .NET type | 6.4, 1.2 | counted | - |
 | functions that cross | a delegate, one object | 6.6 | as in C#: yes | not supported at first (part 14, section 9) |
@@ -111,6 +111,6 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 
 1. **Functions of the program cannot be passed to .NET at first.** .NET does not say on which thread it calls them, and the shared compiler does not support another thread yet (part 14, section 9). So `list.ForEach`, `list.Sort` with a comparison, events, timers and `Thread` are left out. Afterwards such a function cannot change what it has captured and cannot use a handle. Generic classes such as `List<T>` and `Dictionary` wait for the same part.
 2. **Every call of a package outside of the framework stands in `unsafe(() => …)`,** or in a C# file with `rules.json`. A class of such a package cannot be the source of `for…of` and does not implement an interface by its own methods, because these steps have no place for `unsafe` ([part 6](06-libraries.md), section 5). Nothing in the metadata of a package proves that it has no unchecked code. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
-3. **No handle can live across an `await`** as long as SEND01 stays (A1). `DateTime` and `Guid` are handles too.
+3. **Owner dispatch is required at async entry.** An owned handle may live across a wait. A host without a supported owner loop fails before the body runs ([part 4](04-tasks-and-threads.md), section 4).
 4. **Asynchronous functions, enumerators and `IAsyncEnumerable` of .NET** are left out until `protocol` is defined (C3). Functions with a loan as an input, and those whose late result has a `Dispose`, stay out longer.
 5. **An `await` of something that has ended** costs 0.2 ns or about 30 ns, depending on a decision about the language (A6).

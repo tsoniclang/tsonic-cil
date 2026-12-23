@@ -62,7 +62,7 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | D8 | A function value and an interface value are two words: the data and an object with the code. Lent ones allocate nothing. | 3 | |
 | D9 | An error is a .NET exception. The text of a library error is read by a filter, at the throw. | 3 | |
 | D10 | A task runs in the frame of its caller. An object is made at the first wait that is not over yet. .NET's own `async` is not used. | 4 | |
-| D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | open: a rule that binds a task to its thread (A1), and an `await` of something that has ended (A6) |
+| D11 | One loop per starting thread. Worker completions reach the owner through checked delivery. | 4 | Owner affinity decided in shared part 9 section 6. Ready-await ordering remains A6. |
 | D12 | The runtime is written in C# and shipped as one assembly. NativeAOT leaves out what a program does not use. | 5 | |
 | D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | accepted |
 | D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; or if a C# file with `rules.json` states it. A function of any other package is described with a condition, so each call is acknowledged with `unsafe`; its steps that have no call in the source are left out. A project cannot trust a library by a setting. | 6 | decided |
