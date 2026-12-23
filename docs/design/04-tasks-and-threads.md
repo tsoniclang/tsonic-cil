@@ -148,3 +148,74 @@ An object with the value and two numbers: owners, and weak ones.
 ## 8. Threads
 
 The language has no way to start a thread, and this backend adds none. `Thread` of `"System.Threading"` is a class like any other. Its constructor takes a function that is called on another thread, which the shared compiler does not support at first (part 14, section 9). A C# file does not change that, because its contract is checked by the same rule. So until then a program has one thread, except for threads that a library uses for itself.
+
+## 9. An entry that waits
+
+Planned for slice 5. Part 15 §2 of the shared compiler defines the entry
+signature and what happens if a program can no longer make progress.
+
+### From the signature to the loop
+
+Keep `project/start.ts` as the only writer of the entry method.
+`addStart(link: mut<Link>, main: InstanceId): void` reads
+`link.program.rows.instances.at(main).signature.result`. A plain function
+can return a task and an async body can have a void result slot. In both
+cases the published signature decides. No launcher is added to a library.
+
+Keep the existing void call. For a task, install the first thread's loop
+before calling the selected method, which may immediately register work.
+Within the entry's protected body the generated IL has this order, with
+an empty stack on every exit.
+
+    enter the loop
+    try
+        call the selected method once
+        call Start.Run with the returned wait
+    finally
+        detach the loop and retire registrations
+    store exit code zero
+    leave to the common return
+
+`runtime/Start.cs` exposes `static void Run(Wait entry)` for the
+result-free wait of `runtime/Wait.cs`. It takes ownership on entry and
+consumes the final outcome once through the same machinery as an ordinary
+wait. A call that throws before returning creates no task to close. A
+failed outcome and an immediate throw both reach the existing
+`Start.Uncaught(Exception)` handler after cleanup. Retain the last failure
+if cleanup fails. Import the runtime methods through `src/runtime/catalog.ts`.
+The launcher never blocks on a .NET task whose continuation needs this loop.
+
+### Progress and completion
+
+`runtime/Loop.cs` owns the ready queue, inbound deliveries and live sources
+of work. The following operations share the same synchronization as the
+decision to sleep.
+
+* Register a source for the current wait generation before exposing a
+  callback to a timer, worker or library. Count a submitted pool operation
+  until its outcome is queued or it withdraws. A suspended frame waiting
+  only on another suspended frame is not itself a source of progress.
+* `runtime/LibraryTask.cs` arranges the registration before subscribing.
+  Completion may be synchronous. Move the registration into a queued
+  delivery in one critical section and wake the loop. If subscription
+  fails or the wait closes first, withdraw once and wake the loop even
+  when no value arrived. Reject duplicate and old generations.
+* Between steps, consume any valid delivery or runnable work. If the
+  entry is incomplete and the queue, inbox and live source set are all
+  empty, signal a stalled entry through the existing error path. Otherwise
+  wait for a change and recheck under the same lock. No deadline applies.
+* Shutdown detaches outstanding registrations and removes queued values
+  under the lock. Invoke continuations and release discarded values after
+  unlocking. A late producer follows the library's late-result contract.
+  It cannot resume a retired frame.
+
+### Proofs
+
+Run the ordinary void entry, a plain function returning a task and an async
+entry under both the JIT and NativeAOT. Compare output, error text, status
+and the number and order of releases for an immediate result, a synchronous
+throw, a failure after suspension and a failing finalizer. Exercise a callback
+during subscription, delivery during sleep, cancellation racing delivery,
+the last registration disappearing without a value and a stale callback
+after slot reuse. A live delayed callback must prevent a false stall. A
+cycle with no outside producer must reach the stalled-entry path.
