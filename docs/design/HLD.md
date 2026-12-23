@@ -93,7 +93,7 @@ What the backend cannot do ends with a message that has a code `CIL…`, the pla
 
 ## 6. Directory structure
 
-The complete list. `test/structure` compares it with the disk in both directions. A file is added, moved or renamed here first. Every file is planned, *(not written yet)*. The mark is taken away file by file, in the commit that adds the file. The language of all files is Tsonic, except in `runtime` (C#) and `scripts` (JavaScript for Node).
+The complete list. `test/structure` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is only planned has the mark *(not written yet)*. The commit that adds the file takes it away. The language of all files is Tsonic, except in `runtime` (C#) and `scripts` (JavaScript for Node).
 
     package.json, global.json    the pinned compiler and the pinned SDK
     compiler/
@@ -112,15 +112,14 @@ The complete list. `test/structure` compares it with the disk in both directions
       signature.ts               types and signatures as bytes, in both directions
       opcode.ts                  the instructions of IL: bytes, operand, effect on the stack
       attribute.ts               the value of an attribute
-      reader.ts                  an assembly as tables that can be asked
+      reader.ts                  an assembly as tables that can be asked *(not written yet)*
     src/
       index.ts                   what a caller of the backend can use
       tree/
         rows.ts                  rows of one type with lists of them
         type.ts                  types of IL
         member.ts                references to fields and methods
-        instruction.ts           instructions
-        region.ts                blocks, protected regions, jump targets
+        instruction.ts           instructions, jump targets, protected regions
         method.ts                inputs, locals, body, source lines
         definition.ts            types, fields, constant data
         tree.ts                  one assembly
@@ -129,69 +128,72 @@ The complete list. `test/structure` compares it with the disk in both directions
         framework.ts             types and methods of .NET that generated code uses
       printer/
         stack.ts                 the depth of the stack, and whether every way agrees
-        body.ts                  the bytes of a method, short and long jumps, table of regions
+        jumps.ts                 code whose jumps get the short form where it reaches
+        forms.ts                 short forms for slots, and for loads and stores of numbers and objects
+        order.ts                 the rows of fields and methods, together for each type
+        tokens.ts                how code and tables refer to types and to other assemblies
+        body.ts                  the bytes of a method, table of regions
         names.ts                 names of types and methods
-        tables.ts                the tree as tables
+        tables.ts                types, fields and methods as tables
         image.ts                 the file
-        lines.ts                 the debug file
+        lines.ts                 the debug file *(not written yet)*
       layout/
         size.ts                  size of a type and where it has references
         shape.ts                 the .NET type of a closed type
-        array.ts                 in place or a block
-        absence.ts               how a type says that nothing is there
-        union.ts                 number of each arm, which arms share bytes
-        demand.ts                loans that need an address
-        stored.ts                types and loans that are stored in objects, slots that need a cell
-        lent.ts                  the form of each loan: value, reference or stored
-        environment.ts           captures in the frame or in an object
-        code.ts                  function types and interfaces as classes with code
+        array.ts                 in place or a block *(not written yet)*
+        absence.ts               how a type says that nothing is there *(not written yet)*
+        union.ts                 number of each arm, which arms share bytes *(not written yet)*
+        demand.ts                loans that need an address *(not written yet)*
+        stored.ts                types and loans that are stored in objects, slots that need a cell *(not written yet)*
+        lent.ts                  the form of each loan: value, reference or stored *(not written yet)*
+        environment.ts           captures in the frame or in an object *(not written yet)*
+        code.ts                  function types and interfaces as classes with code *(not written yet)*
         result.ts                result as a value or at an address
-        shared.ts                whether and how owners are counted
-        release.ts               types that have something to release
+        shared.ts                whether and how owners are counted *(not written yet)*
+        release.ts               types that have something to release *(not written yet)*
         layout.ts                the answers of all files
       selection/
         options.ts               what the caller selects
         modules.ts               names of modules and functions
         links.ts                 the table of links, and whether .NET can take the closed types
-        threads.ts               whether a second thread can exist
+        threads.ts               whether a second thread can exist *(not written yet)*
         diagnostic.ts            why a program cannot be emitted
       emit/
         source.ts                the body that is translated, and the answers about it
         frame.ts                 locals, open values on the stack
-        expression.ts            short functions that add instructions
         place.ts                 a place as a value or an address
         result.ts                from an operation to the slot of its result
         transfer.ts              move, copy, loan, store
         number.ts                arithmetic, comparison, conversion
         compute.ts               operands and checks of these
-        union.ts                 tests, a value in a wider union
+        union.ts                 tests, a value in a wider union *(not written yet)*
         build.ts                 objects
-        array.ts                 fixed arrays
-        list.ts                  lists
-        slice.ts                 parts
-        text.ts                  text and positions
-        map.ts                   maps and sets
-        step.ts                  how a loop goes on
+        array.ts                 fixed arrays *(not written yet)*
+        list.ts                  lists *(not written yet)*
+        slice.ts                 parts *(not written yet)*
+        text.ts                  text and positions *(not written yet)*
+        map.ts                   maps and sets *(not written yet)*
+        step.ts                  how a loop goes on *(not written yet)*
         call.ts                  calls, inputs
-        closure.ts               captures and function values
-        view.ts                  interface values
-        code.ts                  the classes with the code of functions and interfaces
-        library.ts               a call of a library: conversions, delegates
-        bridge.ts                a class of the program as an interface of a library
-        control.ts               branches, loops, ways out
-        cases.ts                 the different lists of a region
-        flags.ts                 the variables of conditional owners
+        closure.ts               captures and function values *(not written yet)*
+        view.ts                  interface values *(not written yet)*
+        code.ts                  the classes with the code of functions and interfaces *(not written yet)*
+        library.ts               a call of a library: conversions, delegates *(not written yet)*
+        bridge.ts                a class of the program as an interface of a library *(not written yet)*
+        control.ts               ways out of a body
+        cases.ts                 the different lists of a region *(not written yet)*
+        flags.ts                 the variables of conditional owners *(not written yet)*
         release.ts               one release, and lists of them
-        protect.ts               `try`, `catch`, `finally`
+        protect.ts               `try`, `catch`, `finally` *(not written yet)*
         fault.ts                 failing operations and their place in the source
-        wait.ts                  a body that can wait: the object, saving, going on
-        close.ts                 closing a body that waits
-        shared.ts                `Shared`, `Weak`, `Atomic`, `Mutex`
+        wait.ts                  a body that can wait: the object, saving, going on *(not written yet)*
+        close.ts                 closing a body that waits *(not written yet)*
+        shared.ts                `Shared`, `Weak`, `Atomic`, `Mutex` *(not written yet)*
         constant.ts              constants and tables of numbers
-        helper.ts                functions for one type: copy, release, equality
-        lines.ts                 the source line of an instruction
+        helper.ts                functions for one type: copy, release, equality *(not written yet)*
+        lines.ts                 the source line of an instruction *(not written yet)*
         link.ts                  references to what a body uses
-        body.ts                  one body, operation by operation
+        body.ts                  one body, operation by operation; branches and loops
         module.ts                the types and methods of one module
       project/
         emission.ts              the order of the steps, and the result
@@ -199,43 +201,43 @@ The complete list. `test/structure` compares it with the disk in both directions
         manifest.ts              the manifest
         start.ts                 the entry method
     libraries/
-      find.ts                    from a name to the assemblies that have it
-      assets.ts                  the list of resolved packages of a project
-      assembly.ts                types of one assembly, forwarded types
-      home.ts                    the module of a type, ids, names
-      absence.ts                 what the attributes say about `null`
-      safety.ts                  which way a member is known to be safe; loans, NativeAOT
-      guarantees.ts              what the target states about the pinned framework, by name
-      form.ts                    the Tsonic form of a .NET type, in each direction
-      member.ts                  methods, properties, events, constructors, operators
-      describe.ts                the answer: modules, declarations, facts, omissions
-      link.ts                    the links for the backend
-      native.ts                  the assembly of the C# files of a project
+      find.ts                    from a name to the assemblies that have it *(not written yet)*
+      assets.ts                  the list of resolved packages of a project *(not written yet)*
+      assembly.ts                types of one assembly, forwarded types *(not written yet)*
+      home.ts                    the module of a type, ids, names *(not written yet)*
+      absence.ts                 what the attributes say about `null` *(not written yet)*
+      safety.ts                  which way a member is known to be safe; loans, NativeAOT *(not written yet)*
+      guarantees.ts              what the target states about the pinned framework, by name *(not written yet)*
+      form.ts                    the Tsonic form of a .NET type, in each direction *(not written yet)*
+      member.ts                  methods, properties, events, constructors, operators *(not written yet)*
+      describe.ts                the answer: modules, declarations, facts, omissions *(not written yet)*
+      link.ts                    the links for the backend *(not written yet)*
+      native.ts                  the assembly of the C# files of a project *(not written yet)*
     runtime/                     C#
       Runtime.csproj
       Fault.cs                   the error, its categories, functions that throw
       Number.cs                  conversions with a check, remainder, shift
-      NumberText.cs              numbers as text, and text as numbers
-      Text.cs                    compare, find, split, join, trim, bytes
-      Case.cs                    upper and lower, with the special cases of Unicode
-      Position.cs                a place in a text
-      List.cs                    a list
-      Map.cs                     a map
-      Set.cs                     a set
-      Key.cs                     equality and hash of the types that can be keys
-      Shared.cs                  owners that are counted, weak ones
-      Mutex.cs
-      Stored.cs                  loans that are stored in objects: place, slice, code
-      Pending.cs                 the pending work of a release
-      Wait.cs                    a task: state, who waits, result
-      Loop.cs                    the loop of a thread
-      Items.cs                   sequences
-      LibraryTask.cs             a task of .NET as ours, and the other way
-      Unknown.cs                 a value of a library without a type
-      Copy.cs                    lists and texts from and to a library
+      NumberText.cs              numbers as text, and text as numbers *(not written yet)*
+      Text.cs                    compare, find, split, join, trim, bytes *(not written yet)*
+      Case.cs                    upper and lower, with the special cases of Unicode *(not written yet)*
+      Position.cs                a place in a text *(not written yet)*
+      List.cs                    a list *(not written yet)*
+      Map.cs                     a map *(not written yet)*
+      Set.cs                     a set *(not written yet)*
+      Key.cs                     equality and hash of the types that can be keys *(not written yet)*
+      Shared.cs                  owners that are counted, weak ones *(not written yet)*
+      Mutex.cs *(not written yet)*
+      Stored.cs                  loans that are stored in objects: place, slice, code *(not written yet)*
+      Pending.cs                 the pending work of a release *(not written yet)*
+      Wait.cs                    a task: state, who waits, result *(not written yet)*
+      Loop.cs                    the loop of a thread *(not written yet)*
+      Items.cs                   sequences *(not written yet)*
+      LibraryTask.cs             a task of .NET as ours, and the other way *(not written yet)*
+      Unknown.cs                 a value of a library without a type *(not written yet)*
+      Copy.cs                    lists and texts from and to a library *(not written yet)*
       Start.cs                   around `main`: loop, message of an uncaught error, exit code
     command/
-      main.ts                    gives the shared command line its target
+      main.ts                    gives the shared command line its target *(not written yet)*
     test/                        see part 7
       support/                   projects for the tests, running with the JIT and as a native program
 

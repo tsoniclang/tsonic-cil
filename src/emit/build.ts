@@ -15,5 +15,6 @@ export function build(frame: mut<Frame>, source: Source, operation: Build): void
     const creator = frame.link.creator(operation.type);
     frame.enter();
     frame.add(new Invoke(ilNewObject, creator));
-    fill(frame, source, source.destination(operation.result), new Held(frame.leave(), null));
+    const code = frame.leave();
+    fill(frame, source, source.destination(operation.result), new Held(code, null));
 }

@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ClassLayout, Field } from "@core/layout";
-import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8, libraryFin, NumericDomain } from "@names/standard";
+import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8, libraryIndex, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
@@ -105,7 +105,7 @@ function shapeOf(program: Program, type: TypeId): Shape {
     if (row.open || row.patterned) return new LaterShape();
     const shape = row.shape;
     if (is<Primitive>(shape)) return primitiveShape(shape.domain);
-    if (is<LibraryType>(shape)) return shape.family.same(libraryFin) ? new PlainShape(elementUInt32) : new LaterShape();
+    if (is<LibraryType>(shape)) return shape.family.same(libraryIndex) ? new PlainShape(elementUInt32) : new LaterShape();
     return is<ClassType>(shape) ? classShape(program, type) : new LaterShape();
 }
 
@@ -129,6 +129,12 @@ export class Shapes {
 
     // Whether this backend can translate the type, with everything in it.
     known(type: TypeId): boolean { return !is<LaterShape>(rowAt(this.rows, type.position)); }
+
+    // Whether the type has no value, as the result of a function that gives nothing.
+    nothing(type: TypeId): boolean {
+        const shape = rowAt(this.rows, type.position);
+        return is<PlainShape>(shape) && shape.element === elementVoid;
+    }
 
     // Null for a type that is not a class of the program, and for one that is not written yet.
     find(type: TypeId): ClassShape | null {

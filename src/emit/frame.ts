@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { LoopId } from "@core/marks";
 import type { SlotId } from "@core/slot";
-import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
+import { appendRow, createList, exchangeRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
 import { type OpCode, ilLoadLocal, ilLoadLocalAddress, ilStoreLocal } from "../../metadata/opcode.js";
 import { type Instruction, type InstructionId, Jump, Local, type LocalId, Mark, Plain, Target, type TargetId, WithLocal } from "../tree/instruction.js";
@@ -77,6 +77,8 @@ export class Frame {
     private loops: List<LoopTargets | null>;
     // The temporary that a store gave its value last. It can be the value of a branch.
     branch: SlotId | null;
+    // Whether operations were left out because control never reaches them. Then a value can be without a use.
+    cut: boolean;
 
     constructor(link: mut<Link>, slots: uint32, loops: uint32) {
         this.link = link;
@@ -88,11 +90,12 @@ export class Frame {
         this.held = createList<Held | null>();
         this.loops = createList<LoopTargets | null>();
         this.branch = null;
+        this.cut = false;
         for (let slot: uint32 = 0; slot < slots; slot += 1) {
-            appendRow(this.homes, null);
-            appendRow(this.held, null);
+            appendRow<Home | null>(this.homes, null);
+            appendRow<Held | null>(this.held, null);
         }
-        for (let loop: uint32 = 0; loop < loops; loop += 1) appendRow(this.loops, null);
+        for (let loop: uint32 = 0; loop < loops; loop += 1) appendRow<LoopTargets | null>(this.loops, null);
     }
 
     include(this: mut<Frame>, id: InstructionId): void { this.code.append(id); }
@@ -150,9 +153,8 @@ export class Frame {
 
     // The value of the temporary, or null if it has a place. It can be asked for once.
     release(this: mut<Frame>, slot: SlotId): Held | null {
-        const value = rowAt(this.held, slot.position);
-        if (value !== null) replaceRow<Held | null>(this.held, slot.position, null);
-        return value;
+        if (!this.holds(slot)) return null;
+        return exchangeRow<Held | null>(this.held, slot.position, null);
     }
 
     // Finishes a call whose result has no place yet. The address of the result is left, or its value.
@@ -174,7 +176,7 @@ export class Frame {
     finish(this: mut<Frame>): MethodBody {
         if (this.starts.count() !== 0) throw new Error("The body is not complete");
         for (let slot: uint32 = 0; slot < rowCount(this.held); slot += 1) {
-            if (rowAt(this.held, slot) !== null) throw new Error("A value that nothing uses");
+            if (rowAt(this.held, slot) !== null && !this.cut) throw new Error("A value that nothing uses");
         }
         const locals = this.link.tree.locals.run(this.locals);
         const code = this.link.tree.group(this.code);

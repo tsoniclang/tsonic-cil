@@ -1,6 +1,6 @@
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, editRow, type List, rowAt } from "@platform/list";
-import { Error, type mut, type uint32 } from "@platform/core";
+import { Error, move, type mut, type uint32 } from "@platform/core";
 import { Bytes } from "./bytes.js";
 
 // The tables of an assembly by their numbers (ECMA-335, II.22).
@@ -196,12 +196,12 @@ class Schema {
 
     width(table: uint32): uint32 { return rowAt(this.columns, table).count(); }
     column(table: uint32, position: uint32): uint32 { return rowAt(this.columns, table).at(position); }
-    members(set: uint32): uint32 { return rowAt(this.sets, set).count(); }
+    size(set: uint32): uint32 { return rowAt(this.sets, set).count(); }
     member(set: uint32, tag: uint32): uint32 { return rowAt(this.sets, set).at(tag); }
 
     // How many times the row is doubled to make room for the tag.
     bits(set: uint32): uint32 {
-        const count = this.members(set);
+        const count = this.size(set);
         let bits: uint32 = 1;
         let room: uint32 = 2;
         while (room < count) {
@@ -258,7 +258,7 @@ export class Tables {
 
     // An index into one of several tables.
     coded(set: uint32, table: uint32, row: uint32): uint32 {
-        for (let tag: uint32 = 0; tag < this.schema.members(set); tag += 1) {
+        for (let tag: uint32 = 0; tag < this.schema.size(set); tag += 1) {
             if (this.schema.member(set, tag) === table) return (row << this.schema.bits(set)) | tag;
         }
         throw new Error("The index cannot refer to this table");
@@ -266,7 +266,7 @@ export class Tables {
 
     private wideSet(set: uint32): boolean {
         const limit: uint32 = 0x1_0000 >> this.schema.bits(set);
-        for (let tag: uint32 = 0; tag < this.schema.members(set); tag += 1) {
+        for (let tag: uint32 = 0; tag < this.schema.size(set); tag += 1) {
             const table = this.schema.member(set, tag);
             if (table !== unused && this.count(table) >= limit) return true;
         }
@@ -317,6 +317,6 @@ export class Tables {
         }
         for (let table: uint32 = 0; table < tableCount; table += 1) this.writeRows(output, table, heaps);
         output.align(4);
-        return output;
+        return move(output);
     }
 }

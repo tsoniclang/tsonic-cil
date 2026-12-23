@@ -3,7 +3,7 @@ import type { OpCode } from "../../metadata/opcode.js";
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import type { Callee, FieldId } from "./member.js";
 import type { Run } from "./rows.js";
-import type { ClrType, ClrTypeId } from "./type.js";
+import type { ClrTypeId } from "./type.js";
 
 // A local variable of a method.
 export class Local implements ImplicitlyCopyable {
@@ -131,5 +131,37 @@ export class Group implements ImplicitlyCopyable {
     constructor(items: Run<Instruction>) { this.items = items; }
 }
 
-export type Instruction = Plain | WithNumber | WithBits | WithLocal | WithInput | Jump | Invoke | WithField | WithType | WithText | Mark | Group;
+class RegionKind implements ImplicitlyCopyable {
+    readonly label: string;
+
+    constructor(label: string) { this.label = label; }
+    same(other: RegionKind): boolean { return this.label === other.label; }
+}
+
+export type { RegionKind };
+
+// The handler begins with the error on the stack.
+export const regionCatch = new RegionKind("catch");
+// The handler runs on every way out of the body.
+export const regionFinally = new RegionKind("finally");
+// The handler runs if the body fails.
+export const regionFault = new RegionKind("fault");
+
+// A protected body and what stands beside it. Both end with an instruction that leaves them.
+export class Region implements ImplicitlyCopyable {
+    readonly kind: RegionKind;
+    readonly body: InstructionId;
+    readonly handler: InstructionId;
+    // The errors that are caught, or null for another kind.
+    readonly type: ClrTypeId | null;
+
+    constructor(kind: RegionKind, body: InstructionId, handler: InstructionId, type: ClrTypeId | null) {
+        this.kind = kind;
+        this.body = body;
+        this.handler = handler;
+        this.type = type;
+    }
+}
+
+export type Instruction = Plain | WithNumber | WithBits | WithLocal | WithInput | Jump | Invoke | WithField | WithType | WithText | Mark | Group | Region;
 export type InstructionId = Id<Instruction>;

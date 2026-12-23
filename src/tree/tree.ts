@@ -3,8 +3,8 @@ import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
 import type { OpCode } from "../../metadata/opcode.js";
 import { elementVoid } from "../../metadata/signature.js";
-import { type mut, type uint32 } from "@platform/core";
-import type { Definition, FieldRow } from "./definition.js";
+import type { mut, uint32 } from "@platform/core";
+import { Definition, type FieldRow, formModule } from "./definition.js";
 import { Group, type Instruction, type InstructionId, type Local, Plain } from "./instruction.js";
 import { type FieldId, FieldKey, type ImportedMethod, type MethodId, MethodKey, Signature } from "./member.js";
 import type { Method } from "./method.js";
@@ -21,12 +21,16 @@ export class Tree {
     imports: Rows<ImportedMethod>;
     locals: Rows<Local>;
     instructions: Rows<Instruction>;
+    // The class that holds what belongs to the whole assembly. .NET wants it before all others.
+    readonly whole: DefinitionId;
     // The method that .NET calls first, or null for a library.
     start: MethodId | null;
 
     constructor(name: string) {
         this.name = name;
         this.definitions = new Table<DefinitionKey, Definition>();
+        this.definitions.append(new Definition("<Module>", formModule));
+        this.whole = new Id<DefinitionKey>(0);
         this.fields = new Table<FieldKey, FieldRow>();
         this.methods = new Table<MethodKey, Method>();
         this.types = new Rows<ClrType>();

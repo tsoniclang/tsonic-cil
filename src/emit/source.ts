@@ -24,7 +24,7 @@ export class Source {
     // By temporary with an object that is built: the slot that gets it, plus one.
     private destinations: Uint32Vector;
     // The slot of the last `return`, plus one.
-    private last: uint32;
+    private returned: uint32;
 
     constructor(program: Program, code: Verified) {
         this.program = program;
@@ -32,7 +32,7 @@ export class Source {
         this.nesting = nesting(code);
         this.writes = zeros(code.body.rows.slots.count());
         this.destinations = zeros(code.body.rows.slots.count());
-        this.last = 0;
+        this.returned = 0;
         const count = code.body.rows.operations.count();
         for (let position: uint32 = 0; position < count; position += 1) this.count(code.body.rows, new Id<OperationRow>(position));
         for (let position: uint32 = 0; position < count; position += 1) this.connect(code, new Id<OperationRow>(position));
@@ -43,14 +43,15 @@ export class Source {
         if (is<Leave>(operation)) {
             const exit = operation.exit;
             const value = is<ReturnExit>(exit) ? exit.value : null;
-            if (value !== null && value.position >= this.last) this.last = value.position + 1;
+            if (value !== null && value.position >= this.returned) this.returned = value.position + 1;
         }
         if (is<Begin>(operation)) this.destinations.replace(operation.result.position, operation.result.position + 1);
         if (!is<Write>(operation)) return;
         const place = rows.places.at(operation.place);
         const root = place.root;
         if (place.steps.count !== 0 || !is<Id<Slot>>(root)) return;
-        this.writes.replace(root.position, this.writes.at(root.position) + 1);
+        const writes = this.writes.at(root.position) + 1;
+        this.writes.replace(root.position, writes);
     }
 
     // An object that is made for a slot is built in this slot, if nobody can see the slot before the object is complete.
@@ -91,8 +92,8 @@ export class Source {
         return known === 0 ? id : new Id<Slot>(known - 1);
     }
 
-    // Whether the slot is the place that the caller gave for the result.
-    given(id: SlotId): boolean { return this.last === id.position + 1; }
+    // The slot of the last `return`, or null. The place that the caller gives for a large result stands for it.
+    last(): SlotId | null { return this.returned === 0 ? null : new Id<Slot>(this.returned - 1); }
 
     // The type of the place after so many of its steps.
     typeAfter(place: Place, steps: uint32): TypeId {

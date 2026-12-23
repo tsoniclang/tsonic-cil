@@ -91,7 +91,7 @@ function load(frame: mut<Frame>, source: Source, place: Place, steps: uint32): v
             return;
         }
         const value = source.program.rows.moduleConstants.at(root).value;
-        if (immediate(source.program, value)) constantValue(frame, value);
+        if (immediate(source.program, value)) constantValue(frame, source.program, value);
         else {
             const field = frame.link.constant(root);
             frame.add(new WithField(ilLoadStatic, field));
@@ -161,13 +161,13 @@ export function afterStore(frame: mut<Frame>, source: Source, place: Place): voi
 
 export function operand(frame: mut<Frame>, source: Source, value: Operand): void {
     if (is<Id<Place>>(value)) placeValue(frame, source, value);
-    else constantValue(frame, value);
+    else constantValue(frame, source.program, value);
 }
 
 // The value or the loan that an operation takes.
 export function taken(frame: mut<Frame>, source: Source, value: Taken): void {
     if (is<Id<Slot>>(value)) loadSlot(frame, source, value);
-    else constantValue(frame, value);
+    else constantValue(frame, source.program, value);
 }
 
 // The address of a value of this type that an operation takes, also of a constant where a loan is expected.
@@ -176,7 +176,7 @@ export function takenAddress(frame: mut<Frame>, source: Source, value: Taken, ty
         slotAddress(frame, source, value);
         return;
     }
-    constantValue(frame, value);
+    constantValue(frame, source.program, value);
     const stored = frame.link.type(type);
     frame.settle(stored);
 }

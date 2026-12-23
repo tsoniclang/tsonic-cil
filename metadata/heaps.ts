@@ -2,7 +2,7 @@ import { TextIndex } from "@base/text-index";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendScalar, createText, finishText } from "@platform/unicode";
 import { unitLength } from "@platform/strings";
-import { Error, type mut, type uint32 } from "@platform/core";
+import { Error, move, type mut, type uint32 } from "@platform/core";
 import { Bytes } from "./bytes.js";
 import { compressed } from "./numbers.js";
 
@@ -111,5 +111,5 @@ function copied(bytes: Bytes): Bytes {
     let result = new Bytes();
     result.append(bytes);
     result.align(4);
-    return result;
+    return move(result);
 }

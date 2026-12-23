@@ -10,7 +10,8 @@ import type { Frame } from "./frame.js";
 export function callAt(frame: mut<Frame>, method: Id<ImportedMethod>, origin: Origin): void {
     const site = frame.link.program.site(origin);
     const position = frame.link.program.position(site.module, site.start);
-    frame.add(new WithText(frame.link.program.rows.modules.at(site.module).path));
+    const path = frame.link.program.rows.modules.at(site.module).path;
+    frame.add(new WithText(path));
     frame.add(new WithNumber(position.line + 1));
     frame.add(new WithNumber(position.column + 1));
     frame.add(new Invoke(ilCall, method));

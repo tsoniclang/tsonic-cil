@@ -4,6 +4,10 @@ import type { Signature } from "./member.js";
 import type { Run } from "./rows.js";
 import type { DefinitionId } from "./type.js";
 
+// The names that .NET gives to a method that makes an object, and to one that fills the static fields of a class.
+export const constructorName = ".ctor";
+export const initializerName = ".cctor";
+
 export class MethodBody implements ImplicitlyCopyable {
     readonly locals: Run<Local>;
     readonly code: InstructionId;

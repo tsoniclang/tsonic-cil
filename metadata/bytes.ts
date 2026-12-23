@@ -70,7 +70,8 @@ export class Bytes {
         while (offset < end) {
             const scalar = characterAt(value, offset);
             this.character(scalar);
-            offset += scalar > 0xffff ? 2 : 1;
+            const units: uint32 = scalar > 0xffff ? 2 : 1;
+            offset += units;
         }
     }
 

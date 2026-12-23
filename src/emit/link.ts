@@ -127,10 +127,12 @@ export class Link {
     constant(this: mut<Link>, id: ModuleConstantId): FieldId {
         const known = this.fields.at(id.position);
         if (known !== 0) return new Id<FieldKey>(known - 1);
-        const row = this.program.rows.moduleConstants.at(id);
-        const type = this.type(row.type);
-        const owner = this.modules.of(this.tree, this.program, row.module);
-        const field = this.tree.addField(new FieldRow(owner, row.name, type));
+        const name = this.program.rows.moduleConstants.at(id).name;
+        const module = this.program.rows.moduleConstants.at(id).module;
+        const content = this.program.rows.moduleConstants.at(id).type;
+        const type = this.type(content);
+        const owner = this.modules.of(this.tree, this.program, module);
+        const field = this.tree.addField(new FieldRow(owner, name, type));
         this.fields.replace(id.position, field.position + 1);
         this.constants.append(id);
         return field;

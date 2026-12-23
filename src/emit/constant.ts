@@ -19,7 +19,7 @@ function scalar(value: Scalar): Instruction {
 }
 
 // The fields of an object one after the other.
-function object(frame: mut<Frame>, constant: AggregateConstant): void {
+function object(frame: mut<Frame>, program: Program, constant: AggregateConstant): void {
     const shared = frame.link.layout.shapes.classAt(constant.type).shared();
     const type = frame.link.type(constant.type);
     const local = frame.local(null, type);
@@ -29,20 +29,20 @@ function object(frame: mut<Frame>, constant: AggregateConstant): void {
         frame.add(new WithLocal(ilStoreLocal, local));
     }
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
-        const part = frame.link.program.rows.pool.at(constant.components, position);
+        const part = program.rows.pool.at(constant.components, position);
         frame.add(new WithLocal(shared ? ilLoadLocal : ilLoadLocalAddress, local));
-        constantValue(frame, part);
+        constantValue(frame, program, part);
         const field = frame.link.field(constant.type, position);
         frame.add(new WithField(ilStoreField, field));
     }
     frame.add(new WithLocal(ilLoadLocal, local));
 }
 
-export function constantValue(frame: mut<Frame>, id: ConstantId): void {
-    const constant = frame.link.program.rows.constants.at(id);
+export function constantValue(frame: mut<Frame>, program: Program, id: ConstantId): void {
+    const constant = program.rows.constants.at(id);
     if (is<ScalarConstant>(constant)) frame.add(scalar(constant.value));
     else if (is<TextConstant>(constant)) frame.add(new WithText(constant.value));
-    else if (is<AggregateConstant>(constant)) object(frame, constant);
+    else if (is<AggregateConstant>(constant)) object(frame, program, constant);
     else throw new Error("Not written yet: a constant");
 }
 

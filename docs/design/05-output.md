@@ -36,8 +36,7 @@ One tree for the whole assembly, because types refer to each other in all direct
 | --- | --- |
 | type | the union `Type`: primitive, named, reference, block, instance of a generic type, input of a generic type |
 | member | `Method { owner, name, signature }`, `Field { owner, name, type }`, a closed instance of a generic method |
-| instruction | the union `Instruction`: one class for each kind of operand, for example `Plain`, `WithNumber`, `WithLocal`, `Jump`, `Switch`, `CallOf`, `WithField`, `WithType`, `WithText`, `Mark` for a place in the source |
-| region | `Block`: instructions in order; `Region { kind, body, handler }` with the kinds catch, finally, fault; `Target` for a jump |
+| instruction | `Target` for a jump, `Group` for instructions in order, `Region { kind, body, handler, type }` with the kinds catch, finally and fault. The union `Instruction`: one class for each kind of operand, for example `Plain`, `WithNumber`, `WithLocal`, `Jump`, `Switch`, `CallOf`, `WithField`, `WithType`, `WithText`, `Mark` for a place in the source |
 | method | inputs, locals, body, whether it may be inlined |
 | definition | `Class { name, kind, fields, methods, base }`, `Data` for constant numbers |
 
@@ -49,11 +48,12 @@ Turns the tree into bytes. It is the only code that knows how an assembly is sto
 
 | File | Owns |
 | --- | --- |
+| tokens, order | how code and tables refer to types and members: a row is made when it is used first |
 | stack | the depth of the stack at each instruction. Two ways to one target with different depths are a defect of `emit` and stop the build. |
-| body | instructions as bytes: the short form of a jump where it reaches, the table of regions from the inner one to the outer one |
+| body, jumps, forms | instructions as bytes: the short form where it reaches, the table of regions from the inner one to the outer one |
 | names | the final names. `combine` stays `combine`; an instance is `combine<int32>`, and a method of a class `Box<int32>.get`, as the compiler names them for people. A second one with the same name in a module gets `_1`. |
 | tables | all types, methods and fields as rows in the order that the format asks for |
-| image | the file, with an identity made from its contents. The same program gives the same bytes. |
+| image | the file, with an identity made from its contents. The native compiler takes it as a program only without the mark of a library. The same program gives the same bytes. |
 | lines | the portable debug file: for each instruction with a `Mark` the file, line and column; the names of locals |
 
 - **Modules.** Each module of the program is a static class, named after its path: `text/render.ts` of the application is `text.render`. A module of a library has the name of the library in front. Classes of the program are public types beside it.
