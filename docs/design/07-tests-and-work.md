@@ -28,7 +28,7 @@
 
 **Two ways to run.** Native programs take about two seconds each to build. So the shared cases are put together: one assembly contains many programs, and one native build runs them all. The JIT runs each one for itself while working on it.
 
-**Verification of IL.** `ILVerify` is expected to refuse three things that this design uses: addresses of elements without a check, stored loans, and shared bytes. It runs for the programs that have none of these. The depth of the stack and the types of operands are checked by the printer for all.
+**Verification of IL.** `ILVerify` is expected to refuse three things that this design uses: addresses of elements without a check, stored loans, and shared bytes. It runs for the programs that have none of these. The depth of the stack is checked by the printer for all.
 
 ## 2. Cost
 

@@ -93,9 +93,19 @@ What the backend cannot do ends with a message that has a code `CIL…`, the pla
 
 ## 6. Directory structure
 
-The complete list. `test/structure` compares it with the disk in both directions. A file is added, moved or renamed here first. Every file is planned, *(not written yet)*. The mark is taken away file by file, in the commit that adds the file. The language of all files is Tsonic, except in `runtime` (C#).
+The complete list. `test/structure` compares it with the disk in both directions. A file is added, moved or renamed here first. Every file is planned, *(not written yet)*. The mark is taken away file by file, in the commit that adds the file. The language of all files is Tsonic, except in `runtime` (C#) and `scripts` (JavaScript for Node).
+
+    package.json, global.json    the pinned compiler and the pinned SDK
+    compiler/
+      target.d.ts                the functions of the package for a caller in JavaScript
+    scripts/                     how this repository is built, until it is compiled by itself
+      build.mjs                  the compiler and the runtime into `dist`
+      target.mjs                 what the released compiler is told about this backend
+      target-sources.mjs         the files that are compiled
+      runtime.mjs                compiles the runtime
 
     metadata/                    the format of .NET assemblies
+      bytes.ts                   bytes that grow, numbers with the low byte first
       tables.ts                  the tables and their columns
       heaps.ts                   texts, bytes and identities
       numbers.ts                 compressed numbers, indexes into several tables
@@ -229,6 +239,7 @@ The complete list. `test/structure` compares it with the disk in both directions
     command/
       main.ts                    gives the shared command line its target
     test/                        see part 7
+      support/                   projects for the tests, running with the JIT and as a native program
 
 Slices, lists, maps, text and iteration follow parts 15, 17 and 18 of the compiler.
 

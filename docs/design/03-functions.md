@@ -122,6 +122,11 @@ A value that is lent as an interface needs no object: `draw(tile)` with `s: Shap
 
 The second form is what C# does for `await` in a `finally`. IL does not allow a jump out of a `finally` region.
 
+**Expressions.** `Program` says which temporaries can be written at their use (`program/nesting`). The instructions of such a temporary are kept as one group and are put into the operation that uses it, in the order of its inputs. So the value goes through the stack of IL and needs no local. A `Choose` that gives a value is such a group too. .NET empties the stack at the start of a protected region and at a `leave`; so before a region all open values get locals. Every other temporary, and every local, is a local of the method: the value itself, or a reference for a loan.
+
+- Locals are not set to zero by the method. The compiler has proved that each is written before it is read, and .NET sets references to zero in any case.
+- A constant that is given where a loan is expected gets a local, and its address is given.
+
 ## 7. Errors
 
 An error is a .NET exception of the class `Fault` of the runtime. It has a text and, for errors of the language, the category and the place in the source.
@@ -143,7 +148,7 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 - .NET records the calls that an exception passes. This cannot be turned off, and is most of the cost above.
 - An uncaught error ends the program as part 0, section 7 of the compiler says. `Start` writes the message.
 - A lack of memory, a stack that is too deep, and a broken assembly are no errors of the language. They end the program.
-- **Checks** of an index, a divisor, a shift, a conversion are a comparison and a jump to one call that never returns, at the end of the method. It gets the number of its place. The text of the place is only made for a message.
+- **Checks** of an index, a divisor, a shift, a conversion are a comparison, and a call that never returns, with the place in the source as numbers. The call stands beside the check, so the values that are open on the stack do not have to be saved. The native compiler moves it to the end of the method, because a `throw` follows it. The text of the place is only made for a message.
 
 ## 8. Numbers
 
