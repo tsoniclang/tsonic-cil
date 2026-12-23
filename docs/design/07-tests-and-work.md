@@ -18,7 +18,8 @@
 | test/tasks | a task that nobody awaits wakes another one; a close while a wake-up is in the queue; a result after the close; a chain of 1,000,000 tasks that end; closing while the task runs on another thread |
 | test/random | random programs, compared with the interpreter of the compiler |
 | test/numbers | all operations near the limits of each width, against the interpreter |
-| test/libraries | a small library in C# with every row of [part 6](06-libraries.md), described, compiled and run. In it: a `struct` with a private list and one with a number that stands for a thread; a module without the safety rules; attributes with the right short name and the wrong identity; a returned span whose origin is a span by value; a type that is forwarded; two types with one name; an assembly that changes between the two steps |
+| test/guarantees | the list of `libraries/guarantees` against the reference pack of .NET 11.0: every name exists, and every type of an interop namespace in a module without rules is either in the list or in a second list with the reason why not |
+| test/libraries | a small library in C# with every row of [part 6](06-libraries.md), described, compiled and run. In it: a `struct` with a private list, one with a number that stands for a thread, and one that a method changes, each copied, changed and compared with `===`, which is refused; a function with a number that is an address in a module with rules, in the framework, in an assembly without unchecked code, in one with `UnverifiableCode`, a native import, an explicit layout, a reference to `Marshal`, or a reference to such an assembly; the same with a C# file and `rules.json`; attributes with the right short name and the wrong identity; a returned span whose origin is a span by value; a type that is forwarded; two types with one name; an assembly that changes between the two steps |
 | test/runtime | the runtime for itself, in C# |
 | test/cost | section 2 |
 
@@ -42,14 +43,14 @@ A number over its limit is a defect.
 
 ## 3. Slices
 
-Each slice ends with whole programs that run natively and with its tests. Slices 1 to 5 need no part of 13 to 18. They need the shared answers of `Program` in [part 8](08-shared-compiler.md), group B, which are built before the slice that uses them.
+Each slice ends with whole programs that run natively and with its tests. Slices 1 to 5 need no part of 13 to 18. They need the answers of `Program` in part 0, section 7 of the compiler, which are built before the slice that uses them.
 
 | | Contents | First program that runs |
 | --- | --- | --- |
 | 1 | `metadata` for writing, tree, printer, project file, runtime with `Fault` and `Start`, selection. Numbers, booleans, texts as values, functions, branches, loops, classes, fields, loans for change and for reading, module constants, results at an address. One external function that prints, with a link written by hand. | `tick` with `Pixel` from the README of the compiler, a matrix, prime numbers, each with `main` |
 | 2 | moves, releases, regions, flags, errors with their text, `try`, unions, absence, fixed arrays, numbers as text | the cases with a recorded order of releases |
 | 3 | interfaces, function values, captures in frames and objects, stored loans, bridges | the samples for type constructors |
-| 4 | `Shared`, `Weak`, `Atomic`, `Mutex`, external functions with their contracts | two threads that count |
+| 4 | `Shared`, `Weak`, `Atomic`, `Mutex`, external functions with their contracts | a shared counter with one thread; with two as soon as part 14 supports a function that is called on another thread |
 | 5 | bodies that wait, sequences, the loop | two tasks that wake each other |
 | 6 | lists, slices, maps, text, positions, `for…of`, async sequences, `Unknown`. Needs parts 15, 17 and 18 in `Program`. | Tsumo, without files |
 | 7 | the reader, links, native C# files, the command; tasks and enumerators of .NET as soon as `protocol` exists. Needs parts 13 and 14 in the compiler. | a program that reads files with `"System.IO"` |

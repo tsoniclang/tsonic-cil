@@ -39,12 +39,12 @@
 | `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | [part 4](04-tasks-and-threads.md) | `Task<T>`, `IEnumerable<T>` | less |
 | `Error` | the exception class of the runtime | `Exception` | the same |
 | `Unknown` | a value with one `object` | `object` | the same |
-| a handle of a library | the object | the same | the same |
-| an opaque value of a library | its .NET type, with everything that is in it | the same | the same |
+| any other handle of a library | the object | the same | the same |
+| a handle of a library that is a `struct` ([part 6](06-libraries.md), section 4) | its .NET type, with everything that is in it | the same | the same |
 
 **Slices.** `mut<Slice<T>>` is the `Span<T>` itself and not a reference to one, because no other slice can be put in its place. `slice(start, end)` checks once and makes a new one. `split(at)` gives two as two results of one operation. All of this holds for both forms of a slice.
 
-**An opaque value of a library** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. So it is not the same as a class of the program without fields, also as an element, in a union and as a type argument. Its size is not known if the assembly is only a reference assembly, because these do not list the private fields completely. Then it is lent by reference, returned at an address, and counts as 64 bytes for the limit of section 3.
+**A `struct` of a library with hidden fields** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. So it is not the same as a class of the program without fields, also as an element, in a union and as a type argument. Its size is not known if the assembly is only a reference assembly, because these do not list the private fields completely. Then it is lent by reference, returned at an address, and counts as 64 bytes for the limit of section 3.
 
 **Names of fields** are the written names. A type of the program is public in its assembly, so that a debugger shows it.
 
@@ -163,7 +163,7 @@ The native compiler does not keep a value in registers if its fields overlap. So
 
 | Type | Copy |
 | --- | --- |
-| number, text, handle, opaque value of a library, function without captures | the bits |
+| number, text, handle, function without captures | the bits. For a handle that is a `struct` this says nothing about what the copies have in common. |
 | class whose fields are all of these, if the compiler allows the copy | the bits |
 | class with a list, a map, a block or a `Shared` | the function `copy` of this type, made by `emit/helper` |
 | list, map, block | a new block with copies of the elements |

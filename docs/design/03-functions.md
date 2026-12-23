@@ -75,7 +75,7 @@ A function is a static method. The receiver is the first input. The order of the
 
 **Captures in the frame.** The captures are a value in the frame of the function that makes the arrow, and the function value has a reference to it. Nothing is allocated. This is right if
 
-1. neither the function value nor a copy or a part of it can exist after this call has ended. The compiler answers this for each arrow ([part 8](08-shared-compiler.md), B1): it is not returned, not put into an object, not kept by the function that gets it, and not given to a task that still runs; and
+1. neither the function value nor a copy or a part of it can exist after this call has ended. `Program` answers this for each arrow (part 0 of the compiler, section 7); and
 2. it is not replaced through an input for change, and its slot is written once each time its scope runs; and
 3. its slot has no cell and no stored loan (rule R5 of part 2).
 
@@ -135,14 +135,13 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 
 **Reason.** Nearly every call can fail in Tsonic, because an index can be wrong. Errors as results would make the way without a failure a third slower, everywhere. An error is not for expected results: the language has unions for these.
 
-- **An error of a library** needs no region around the call. A region would cost 2 ns for each call, because it prevents inlining. The exception is turned into a `Fault` by the **filter** of the handler that catches it. .NET runs filters at the moment of the throw, before any `fault` or `finally` region on the way. So the text is read when the error arrives, as part 15, section 5 of the compiler asks. This was tried: a release on the way changed the text of the exception, a filter had the old text and a `catch` the new one.
+- **An error of a library** needs no region around the call. A region would cost 2 ns for each call, because it prevents inlining. The exception is turned into a `Fault` by the **filter** of the handler that catches it. .NET runs filters at the moment of the throw, before any `fault` or `finally` region on the way. So the text is read when the error arrives, as part 15, section 5 of the compiler asks. Half of a pair in it is treated by part 18, section 1. This was tried: a release on the way changed the text of the exception, a filter had the old text and a `catch` the new one.
 - **`error.message`** is the field of the `Fault`. Reading it runs no code of the library and copies nothing. An error of the language has the fixed text of its category.
-- Half of a surrogate pair in the text becomes the character U+FFFD, so that the first error is not lost.
 - If the library fails while its text is read, the text is the name of the exception class. A filter must not fail, because .NET would then ignore the handler.
 - A `Fault` is made by the filter, one for each library exception that a handler catches. `finally` and releases never see it.
 - `throw error` with a caught error throws the same object again.
 - .NET records the calls that an exception passes. This cannot be turned off, and is most of the cost above.
-- An uncaught error ends the program: its text and its place go to the error output, and the exit code is 1.
+- An uncaught error ends the program as part 0, section 7 of the compiler says. `Start` writes the message.
 - A lack of memory, a stack that is too deep, and a broken assembly are no errors of the language. They end the program.
 - **Checks** of an index, a divisor, a shift, a conversion are a comparison and a jump to one call that never returns, at the end of the method. It gets the number of its place. The text of the place is only made for a message.
 

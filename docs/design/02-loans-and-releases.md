@@ -8,7 +8,7 @@ The compiler has proved all loans and has written down every release. This part 
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| layout/demand *(not written yet)* | which loans must be an address, and which must be stored | the flow of loans, which is an answer of `Program` ([part 8](08-shared-compiler.md), B1) |
+| layout/demand *(not written yet)* | which loans must be an address, and which must be stored | the flow of loans, which is an answer of `Program` (part 0 of the compiler, section 7) |
 | layout/stored *(not written yet)* | which types are stored, which slots need a cell, which captures an object | why a loan needs an address |
 | layout/lent *(not written yet)* | the form of each loan, from the two files before | |
 | layout/release *(not written yet)* | which types have something to do at their release, and which of them contain themselves | the order |
@@ -102,7 +102,7 @@ A slice of a list is different: `a: int32[]` can still be passed as its block an
 
 - A type that is not stored and has a loan that is a reference is a `ref struct`. A stored type is an ordinary value type. A type **around** a stored type is not stored for that reason: a `ref struct` can contain ordinary values.
 - A type has one form in the whole program. If one list of `View` exists, `View` has stored loans everywhere.
-- `@reference` objects, `Shared`, `Mutex`, tasks and sequences never hold a loan (ownership rules of the compiler). They need no rule here.
+- `@reference` objects, `Shared`, `Mutex`, tasks and sequences never hold a loan (OWNERSHIP in the specification). They need no rule here.
 - The .NET generics of the runtime (`List`, `Map`, `Nullable`, `Shared`) get only stored or loan-free types, because R1 has reached them. So the rule of .NET that a `ref struct` cannot be a type argument is never in the way.
 
 **Nested example.** `View` has a slice, 24 bytes in stored form. `View[2][100]`, two rows of 100, is 4,800 bytes and larger than the limit. By question 1, `View[100]` is 2,400 bytes and stays in place, and the outer array is a block. By R1 `View[100]` is stored, by R2 `View` and its slice. By R3 and R4, the list or the slot that the slice comes from gives its object.
@@ -161,7 +161,7 @@ So a region costs nothing measurable, and a function with one can still be inlin
 
 **A release that fails.** The closing of a task or a sequence can end with an error. Then the rest of the list has to run, and the new error replaces the old one. The rest of the list is in one more region around this release. In .NET an error in a `fault` region replaces the one that is on its way, which is the rule of the language.
 
-**Long chains.** The release of a value that contains itself, such as a tree or a list of nodes, must not need one frame for each level. A chain of 1,000,000 nodes with a release function that calls itself ends the program (tried: the stack is full).
+**Long chains.** Whether the language promises that such a release needs a bounded stack is open ([part 8](08-shared-compiler.md), A13). This is the form if it does. If it does not, `emit/release` writes calls for these types too, and nothing else changes. A chain of 1,000,000 nodes with a release function that calls itself ends the program (tried: the stack is full).
 
 - `layout/release` finds the types whose release can reach themselves: groups in the table of `Cleanup`, through lists, blocks, `Shared`, function values and interface values. All others are nested only as deep as their types, and stay calls.
 - For such a group there is one loop with a list of pending work. An entry is an object with elements and how many are left, or a part that still has to be released. The first 8 entries are in the frame, further ones in a block that grows.

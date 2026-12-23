@@ -35,7 +35,7 @@
 
 **Regions.** IL cannot jump into a protected region from outside. A body that goes on inside one enters the region at its beginning, where a `switch` jumps on to the place. Handlers and finalizers that wait are outside of regions anyway ([part 3](03-functions.md), section 6).
 
-**A wait for something that has ended.** Whether the body goes on at once or lets other tasks run first can be seen in the order of the output. The language does not say it yet ([part 8](08-shared-compiler.md), A6). `emit/wait` can write both, and only one is used, the same on all targets:
+**A wait for something that has ended.** Whether the body goes on at once or lets other tasks run first can be seen in the order of the output. This is open ([part 8](08-shared-compiler.md), A6). `emit/wait` can write both, and only one is used, the same on all targets. Until it is decided it is the queue:
 
 | | Goes on at once | Goes on through the queue, as JavaScript does now |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ The checks of the compiler for a wait (no loan, no lock) are the same in both ca
 
 | Source of a loop | Form | Cost |
 | --- | --- | --- |
-| a call of a known generator, directly in the loop | the state is a value in the frame. No object. Not if the generator goes through itself, as in `yield* walk(node.left)`: its state would contain itself. Then the inner one is an object. | 1.9 ns for each item (2026-12-22), .NET iterator 4.3 ns |
+| a call of a known generator, directly in the loop (`Program` says who made a sequence) | the state is a value in the frame. No object. Not if the generator goes through itself, as in `yield* walk(node.left)`: its state would contain itself. Then the inner one is an object. | 1.9 ns for each item (2026-12-22), .NET iterator 4.3 ns |
 | a sequence as a value | an object with a virtual `Next(ref T item)` | an iterator of C# has two such calls for each item |
 
 An item is written to an address that the loop gives. The answer is a number, so an item can be `null`.
@@ -82,11 +82,11 @@ An item is written to an address that the loop gives. The answer is a number, so
 
 **Protected regions and going on.** Going on inside two regions, one in the other, was tried natively: each region is entered at its beginning, a `switch` jumps on, and after a later failure the `fault` regions run from the inner one to the outer one.
 
-**A loan across a wait.** There is one case: a temporary without a name is lent to a call that has another input with a wait, `use(new P(1), await step())`. The temporary is saved with the indexes and other values that the loan was made with. After the wait the loan is made again from the new place and these values. No call and no index is computed a second time. For this the backend has to know which place it is ([part 8](08-shared-compiler.md), B2). A loan inside of an owned input is refused by the compiler, on one thread too.
+**A loan across a wait.** There is one case: a temporary without a name is lent to a call that has another input with a wait, `use(new P(1), await step())`. The temporary is saved with the indexes and other values that the loan was made with. After the wait the loan is made again from the new place and these values. No call and no index is computed a second time. `Program` says which place it is ([part 8](08-shared-compiler.md), M4). No other loan crosses a wait (part 9, section 6 of the compiler). The frames of this backend rely on that.
 
 ## 4. On which thread a task goes on
 
-**The rule of today, and of the coming PR:** a task can go on in another thread. So everything that lives across a wait is `Sendable` (SEND01), and a task can be passed to another thread itself.
+**The rule of today** is in part 9, section 6 of the compiler: a task can go on in another thread, so everything that lives across a wait is `Sendable`.
 
 **What this backend does with it.** Each task has a home, where it goes on:
 
@@ -99,11 +99,11 @@ An item is written to an address that the loop gives. The answer is a number, so
 - **Several threads.** A task can be awaited or closed on another thread than its home, and can run at that moment. So its state is one number that is changed with `Interlocked`: waits, in the queue, runs, closes, ended. The one who waits is stored in the task by one exchange. Whoever changes "waits" to "closes" runs the cleanup, on its own thread. If the task is running, the closer waits until it has reached its next wait or its end. **Reason:** after a close, everything is released, and its error belongs to the closer. **Danger:** if the closer holds a lock that the task wants, both wait forever. A C# program that joins a thread with a lock in hand has the same problem.
 - If the program can have only one thread (`selection/threads`), the state is an ordinary field and there is no waiting.
 
-**Proposal for the language** ([part 8](08-shared-compiler.md), A1; to be decided by Jeswin): a task stays on the thread that started it, and what lives across a wait need not be `Sendable`. If it is approved, this changes here:
+**Open** ([part 8](08-shared-compiler.md), A1; decision of Jeswin): a task stays on the thread that started it, and what lives across a wait need not be `Sendable`. If it is approved, this changes here:
 
 | | Today | With the proposal |
 | --- | --- | --- |
-| what lives across a wait | `Sendable`. No handle of .NET can. | anything without a loan |
+| what lives across a wait | `Sendable`. No handle of .NET is, also no `struct` with hidden fields such as `DateTime`. | anything without a loan |
 | `Task`, `AsyncSequence` | `Sendable` if the result is | never `Sendable` or `Shareable` at first, also inside other types and functions |
 | running, waking, closing, giving the result, releasing | on the home, or on the thread of the closer | only on the thread that started the task |
 | what another thread may do | end a wait, close, take the result | put a number or a sendable value into the queue. It never runs a release for this task. |
@@ -115,14 +115,11 @@ Everything else in this part is the same in both cases.
 
 ## 5. Tasks of libraries
 
-**Left out until the fact `protocol` exists** (part 9 of the compiler). This is what .NET can do then:
+**Left out until the fact `protocol` exists** ([part 8](08-shared-compiler.md), C3). This is what .NET can do then:
 
 - **A `Task<T>` of .NET as ours.** If it has ended, its result is there. Otherwise the object that waits registers itself, and the library thread that ends the task only puts a wake-up into the queue of the home. The result is read there. Neither the context of .NET nor its scheduler is used.
-- **A `ValueTask`** may be asked for its result once. This is done exactly once, also after a close, because its object can belong to a pool of the library.
 - Its error becomes a `Fault` with the text of the first inner exception.
-- **Inputs.** The library uses them until its task ends, and a close does not change that. So only copies, handles and lists that were given away can be inputs. A function with a loan as an input, such as `ReadAsync(Memory<byte>)` on a list of the program, is left out: after a close the library would still write into the list. This needs a protocol in which the close waits for the library.
-- **Closing** ends the waiting. The work goes on. .NET has no general way to stop it. A program that wants that passes a `CancellationToken`, which is a handle.
-- **A result that comes after the close** is taken and dropped. For a text or a number this is all. If the type of the result has `Dispose`, there is a duty that nobody has done. Such a function stays out until the protocol says who does it.
+- **Inputs, closing, a late result:** the answers of .NET are in [part 8](08-shared-compiler.md), C3. So a function with a loan as an input stays out, such as `ReadAsync(Memory<byte>)` on a list of the program: after a close the library would still write into the list. .NET has no general way to stop the work. A program that wants that passes a `CancellationToken`.
 - **Our task as a `Task<T>`**, for a library that asks for one: an object of .NET's `TaskCompletionSource` that ends with ours.
 - **`IAsyncEnumerable<T>` is left out.** Its `DisposeAsync` can wait, and a close of ours ends when it returns.
 
@@ -133,11 +130,11 @@ An object with the value and two numbers: owners, and weak ones.
 | `layout/shared` selects for each closed type | When | Copy and release |
 | --- | --- | --- |
 | no count | the release of the value does nothing, and the program has no `Weak` of this type | nothing. The same as an object in C#. |
-| plain count | it is proved for the whole program that no owner of this type leaves its thread | 1.50 ns |
+| plain count | `Program` says that no owner of this type can reach another thread, or `selection/threads` says that there is only one | 1.50 ns |
 | atomic count | in every other case | 3.12 ns |
 
-- **The proof for a plain count** is one of two: the program has only one thread, or the type is not `Sendable`. In the second case the compiler has refused every way to another thread, also inside functions, interface values and tasks. That a type **is** `Sendable` says nothing about where its values go, so it gets the atomic count.
-- `selection/threads` answers whether a second thread can exist. It can if any function of the program is passed to a library whose facts do not exclude another thread (`calls` of part 14; the careful value does not), if a function of the program is an entry of a library, or if a task has its home in the pool. A `Weak` counts like an owner.
+- The first answer is shared (part 0, section 7 of the compiler).
+- `selection/threads` answers whether a second thread can exist on .NET. It can if any function of the program is passed to a library whose facts do not exclude another thread, if a function of the program is an entry of a library, or if a task has its home in the pool.
 - When the last owner goes, the value is released first and then the weak ones find nothing. `upgrade` with an atomic count takes an owner only if the count is not 0, in one step.
 - The memory is freed by the collector when nobody has the object.
 
@@ -149,4 +146,4 @@ An object with the value and two numbers: owners, and weak ones.
 
 ## 8. Threads
 
-The language has no way to start a thread, and this backend adds none. `Thread` of `"System.Threading"` is a class like any other: its constructor takes a function, and the facts say that the function is called later and on another thread. The checker then asks for a function whose captures may go there.
+The language has no way to start a thread, and this backend adds none. `Thread` of `"System.Threading"` is a class like any other. Its constructor takes a function that is called on another thread, which the shared compiler does not support at first (part 14, section 9). A C# file does not change that, because its contract is checked by the same rule. So until then a program has one thread, except for threads that a library uses for itself.

@@ -38,7 +38,7 @@ The backend decides how a value looks and how an operation is written. It never 
 | emit | operations to the tree, one file for each group of operations |
 | project | the order of the steps, the project file, the manifest |
 
-These are the seven folders of the [HLD of the compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md), section 9, in the order tree, runtime, printer, layout, selection, emit, project. A folder imports only from earlier ones. Beside `src` there are:
+The folders, their order and what one may import are in the [HLD of the compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md), section 9. Beside `src` there are:
 
 | Folder | Owns |
 | --- | --- |
@@ -62,19 +62,20 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | D8 | A function value and an interface value are two words: the data and an object with the code. Lent ones allocate nothing. | 3 | |
 | D9 | An error is a .NET exception. The text of a library error is read by a filter, at the throw. | 3 | |
 | D10 | A task runs in the frame of its caller. An object is made at the first wait that is not over yet. .NET's own `async` is not used. | 4 | |
-| D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | a rule that binds a task to its thread is proposed to Jeswin |
+| D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | open: a rule that binds a task to its thread (A1), and an `await` of something that has ended (A6) |
 | D12 | The runtime is written in C# and shipped as one assembly. NativeAOT leaves out what a program does not use. | 5 | |
-| D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | approval: part 13, section 9 has a reader that uses the metadata library of .NET |
-| D14 | A function is described only if its module follows the memory safety rules of .NET 11, or if the project trusts a contract. Then also with `ref` and `Span`. | 6 | accepted; who states the contract is open (A11) |
+| D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | approval: part 13, section 9 says otherwise (M10) |
+| D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; if its assembly has no unchecked code; or if a C# file with `rules.json` states it. A project cannot trust a library by a setting. | 6 | decided; one detail is open (A14) |
 | D15 | A native C# file is compiled first, and its assembly is checked like any library. `publish` compares all assemblies again. | 6, 5 | accepted |
-| D16 | A `struct` with hidden fields is an opaque value. Nothing is claimed about its copies or threads. | 6 | |
-| D17 | Releases that the compiler makes need a bounded stack. Types that contain themselves are released in a loop. | 2 | decision of Jeswin for all targets |
+| D16 | A `struct` with hidden fields is a handle without `===`. Nothing is claimed about its copies or threads. | 6 | decided; whether the target may name values such as `DateTime` is open (A15) |
+| D17 | Releases that the compiler makes need a bounded stack. Types that contain themselves are released in a loop. | 2 | open: decision of Jeswin for all targets (A13). Calls fit the same design. |
 
 ## 5. What is not supported at first
 
 | | Until |
 | --- | --- |
 | Windows, macOS, ARM | their tests run |
+| functions of the program as inputs of a .NET library | part 14 of the compiler supports a function that can be called on another thread. Before that, a C# file with `rules.json` can take a function that it calls on the same thread, one call at a time. |
 | a library for C#: a caller in C# that uses functions of a Tsonic program | after slice 8. The entries are written already with .NET types where they fit. |
 | calling a library function that needs a class of the program as a base class | never (decided on 2026-12-23) |
 
@@ -141,7 +142,7 @@ The complete list. `test/structure` compares it with the disk in both directions
         options.ts               what the caller selects
         reach.ts                 what the entries need
         modules.ts               names of modules and functions
-        links.ts                 the table of links, and its check
+        links.ts                 the table of links, and whether .NET can take the closed types
         threads.ts               whether a second thread can exist
         diagnostic.ts            why a program cannot be emitted
       emit/
@@ -194,7 +195,9 @@ The complete list. `test/structure` compares it with the disk in both directions
       assembly.ts                types of one assembly, forwarded types
       home.ts                    the module of a type, ids, names
       absence.ts                 what the attributes say about `null`
-      safety.ts                  what the attributes say about unsafe code, loans and NativeAOT
+      safety.ts                  which way a member is known to be safe; loans, NativeAOT
+      guarantees.ts              what the target states about the pinned framework, by name
+      unchecked.ts               whether an assembly without rules has unchecked code
       form.ts                    the Tsonic form of a .NET type, in each direction
       member.ts                  methods, properties, events, constructors, operators
       describe.ts                the answer: modules, declarations, facts, omissions
@@ -227,4 +230,6 @@ The complete list. `test/structure` compares it with the disk in both directions
       main.ts                    gives the shared command line its target
     test/                        see part 7
 
-Slices, lists, maps, text and iteration follow parts 15, 17 and 18 of the compiler, which are being built now.
+Slices, lists, maps, text and iteration follow parts 15, 17 and 18 of the compiler.
+
+**Files that may go away.** Part 0, section 7 of the compiler moves what every backend needs into the shared compiler: numbers of bodies and slots, the blocks of a body as a tree, the choice of releases, what the exports need, the comparison of links. When this exists, `selection/reach`, `emit/regions`, `emit/cases` and `emit/source` are compared with it. What it answers is taken out of this list in the commit that uses it, before the file is written here.
