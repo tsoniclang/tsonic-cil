@@ -4,7 +4,7 @@
 
 The specification and every rule that several backends share are in the repository `tsonic`, `spec/current`, and nowhere else. This page says where the answers to the requests of this backend stand there, what is still missing, and what is open. Only what is open has its full text here. When it is decided, the text goes to `tsonic` and one line stays.
 
-Compared with `tsonic` at commit 329e47e7b. "Part 14" is `spec/current/lld/14-…`.
+Compared with `tsonic` at commit 329e47e7b. What was accepted after it on 2026-12-23 is marked "new" and is being written there. "Part 14" is `spec/current/lld/14-…`.
 
 ## 1. Accepted
 
@@ -18,17 +18,21 @@ Compared with `tsonic` at commit 329e47e7b. "Part 14" is `spec/current/lld/14-�
 | A8 | `GetEnumerator()` with the result `Sequence<T>`, left out until its protocol is defined | part 14, section 7, iteration. Missing: M7 |
 | A9 | careful values for functions that go to .NET; no handle is sendable by itself | part 14, sections 4 and 5 |
 | A10 | half of a pair in the text of a library error becomes U+FFFD | part 18, section 1 |
-| A11 | modules without rules for memory safety: three cases | part 14, section 6. The .NET side is in [part 6](06-libraries.md), section 5. Open: A14 |
-| A12 | a `struct` whose copies are not known to be independent is a handle without `===` | part 14, sections 4 and 5. Missing: M1, M2. Open: A15 |
-| B1 | the flow of loans; whether captures can stay in the frame | part 0, section 7. Missing: M3 |
-| B2 | what lives across a wait | part 0, section 7. Missing: M4 |
+| A11 | modules without rules for memory safety: three cases | part 14, section 6. The .NET side is in [part 6](06-libraries.md), sections 5 and 11 |
+| A12 | a `struct` whose copies are not known to be independent is a handle without `===` | part 14, sections 4 and 5. New: the fact `identity`, and `mut` for a method that changes such a handle |
+| B1 | the flow of loans; whether captures can stay in the frame | part 0, section 7. New: whether a step stays in the same object, whether a use replaces the whole, one answer for all bodies that a call can reach |
+| B2 | what lives across a wait | part 0, section 7. New: the sequence of `yield*` |
 | B3 | one search for an entry of a map: `Find` | part 0, section 7 |
 | B4 | a text from many parts: `Join` | part 0, section 7 |
 | B5 | line and column of a `Site` | part 0, section 7 |
 | B6 | the name of an instance for people | part 0, section 7 |
-| B7 | operations of lists, maps and texts; two results in two slots | part 0, section 7. Missing: M8 |
+| B7 | operations of lists, maps and texts; two results in two slots | part 0, section 7. New in part 18, section 3: the entry of a map alone is no value |
 | C2 | the runner of the shared cases | part 0, section 7. Missing: M9 |
-| C5 | a value without visible fields | part 14, section 5 |
+| C4 | the id of the requirement for each slot of a `Delivery` | part 0, section 7. New |
+| C5 | a value without visible fields | part 14, section 5. .NET has none. |
+| C6 | types whose release can come back to themselves | part 0, section 7. New |
+| C7 | the reader for .NET is written in Tsonic | part 13, section 9. New |
+| C8 | `declareType` for the head of a class | part 11, "Descriptions". New |
 
 Part 0, section 7 answers three more questions that this backend uses: who made a task or a sequence ([part 4](04-tasks-and-threads.md), section 3), whether an owner of a `Shared` can reach another thread (section 6 there), and how a program ends ([part 3](03-functions.md), section 7). That no loan crosses a wait, whatever is decided about threads, is in part 9, section 6.
 
@@ -36,24 +40,8 @@ Part 0, section 7 answers three more questions that this backend uses: who made 
 
 | | What | Where | Why this backend needs it |
 | --- | --- | --- | --- |
-| M1 | how a target **states** that a handle has no `===` | part 14, sections 4 and 9; part 11 | Section 5 has the rule. No fact expresses it, and section 9, "Classes", step 7 allows `===` for every handle. Proposal: a fact `identity` with `yes` and `no`, careful value `no`. |
-| M2 | a method that changes such a handle | part 14, section 5 | "A changing method takes the handle by read" is right for an object. A `struct` is changed in its place. Example below. |
-| M3 | three details of `program/loan-flow` | part 0, section 7 | (a) Each edge says whether the step stays in the same object (field, arm, element in place) or goes into another one (element of a list, field of a `@reference` object). (b) All members and bodies that one call can reach have one answer. (c) A use says whether it replaces the whole referent. |
-| M4 | two details of `live` | part 0, section 7 | (a) The inner sequence of `yield*` belongs to it like the sequence of a loop. (b) So do the indexes in the place from which a loan of a temporary is made again. Otherwise they are computed twice. |
-| M5 | types whose **release** can reach itself | part 0, section 7, "What does a closed type contain?" | "Itself" speaks of the type. A release can also come back through a function value, an interface value or a `Shared`. The answer has to be the groups of types, as for functions that wait. |
-| M6 | the id of the requirement in a `Delivery` for an interface of a library | part 0, section 7, `delivery(id)` | .NET needs a class with every method of the interface under its exact identity, also inherited ones. A requirement that is `provided` and not implemented has to be visible as missing. |
 | M7 | `for…of` over a class of a library whose index gives a **value** | part 14, section 7; part 15, section 1 | `at` of `Indexed` gives a loan, and the indexer of .NET gives none. The value has to stand in a slot of the round. 23 classes of .NET have an index. |
-| M8 | the type of an entry of a map as a whole | part 18, section 3 | Two slots are right for `entry.key` and `entry.value`. For `show(entry)` the text has to name a type or refuse it. |
 | M9 | two things for the shared cases | part 12 | the external functions with which a program prints, the same in every backend; and output files with bytes, because the result here is an assembly and not a text |
-| M10 | who reads the metadata | part 13, section 9 | The text says that the reader for .NET uses the metadata library of .NET. This design has a reader in Tsonic (D13 of the [HLD](HLD.md)), so that one program runs on Node and as a native program. |
-
-**Example for M2.** `HashCode` of .NET is a `struct` with hidden fields, and `Add` changes it:
-
-    let hash = new HashCode();
-    hash.Add(1);                 // by read, .NET would change a copy or the compiler would believe that nothing changes
-    print(hash.ToHashCode());
-
-Proposal: for a handle without identity, a method that .NET does not mark as `readonly` takes the receiver by `mut`. Part 14, section 9, "Classes", step 5 allows that already.
 
 ## 3. Open: decisions of Jeswin
 
@@ -103,34 +91,7 @@ A release that calls itself needs one frame for each level. A chain of 1,000,000
 
 **Recommendation:** the bounded stack. **What it changes here:** `emit/release` writes a loop or calls for the types that `layout/release` has marked ([part 2](02-loans-and-releases.md), section 6).
 
-## 4. Open: questions to the design of the compiler
-
-### A14. What counts as unchecked code in a package
-
-Case (2) of part 14 excludes a module that refers "to a member of (1) that is excluded". Case (1) excludes every function with a `ref`, a `Span` or an address. Those are left out as calls **of a Tsonic program**, because no loan can be described for them. In C# without `unsafe` the C# compiler has checked them. Read literally, this excludes every package that calls `int.TryParse(text, out number)`, and every package that makes a delegate, because the constructor of a delegate has an `IntPtr`.
-
-83 assemblies of packages on one computer, most of them for tests and tools:
-
-| No `UnverifiableCode`, no native import, no explicit layout, and no reference to | Assemblies |
-| --- | ---: |
-| any member that (1) excludes | 5 |
-| members that .NET marks as unsafe, and the listed types | 28 |
-| the same, and no call through reflection | 13 |
-
-**Proposal:** the third row. A module may not refer to a member with `RequiresUnsafe`, to a listed type, or to a member that calls or changes something through reflection. **Reason for reflection:** `MethodBase.Invoke` has no mark and can call every method of `Marshal`. `Newtonsoft.Json` and `YamlDotNet` pass the second row and not the third.
-
-**Until it is decided** the first row holds, because it only forbids more.
-
-**What no row proves:** `UnverifiableCode` is written by the C# compiler. Other tools can write unchecked IL without it, and .NET does not ask for it. The assemblies of this backend are an example.
-
-### A15. Who says that `DateTime` is a value
-
-Part 14, section 5 names `DateTime` as a value without visible fields. By the rule of A12 this needs knowledge about its copies, and .NET has none in its metadata: `DateTime`, whose field is a number, looks like a `struct` whose number stands for something that has to be given back.
-
-    const start = DateTime.UtcNow();
-    if (start === end) { … }            // refused for a handle without identity
-
-**Proposal:** the target lists the types of the pinned framework that are values, as it lists the types for unchecked memory: `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DateTimeOffset`, `Guid`, `Decimal`, `Half`, `Int128`, `UInt128`, `Rune`. Each entry needs a test that two copies are independent. **Until it is decided** they are handles without `===`, and `Equals` or an operator of the type compares them.
+## 4. Input for the design of `protocol`
 
 ### C3. `protocol` for .NET
 

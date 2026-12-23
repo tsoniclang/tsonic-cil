@@ -17,7 +17,9 @@ No rule in this part names a library. The one exception is a list in `libraries/
 | absence *(not written yet)* | nullability | |
 | safety *(not written yet)* | which of the ways of section 5 holds for a member; where a loan goes, NativeAOT, platforms | |
 | guarantees *(not written yet)* | what the target itself states about the pinned framework, by name | everything that metadata say |
-| unchecked *(not written yet)* | whether a module without rules has unchecked code | the list of names |
+| unchecked *(not written yet)* | whether an assembly without rules has unchecked code: its tables, the members that it uses, and the instructions that decide alone (section 11) | the list of names |
+| verify *(not written yet)* | the types on the stack of one method body, instruction by instruction | whether one type can stand for another |
+| assignable *(not written yet)* | whether a value of one .NET type can stand where another one is expected | |
 | form *(not written yet)* | the Tsonic form of a .NET type as an input and as a result | |
 | member *(not written yet)* | which forms a member has | |
 | describe *(not written yet)* | the answer, with the omissions | the rules of the checker |
@@ -79,20 +81,21 @@ So there is no cache. Measured with the metadata library of .NET. The reader its
 | `decimal`, `Half`, `Int128` | a handle without `===`, with its operators | the same |
 | pointer, `dynamic`, `ref struct` other than the spans | left out | left out |
 
-**A `struct` with hidden fields is a handle without `===`** (part 14, section 5). Its copies are not known to be independent, and `struct` is no evidence for it: it can have a private list or stand for something that belongs to a thread. A missing reference in its fields proves nothing either, because a number can stand for something too. So `copies` is not stated and `value` is not either.
+**A `struct` with hidden fields is a handle without `===`** (part 14, section 5). Its copies are not known to be independent, and `struct` is no evidence for it: it can have a private list or stand for something that belongs to a thread. A missing reference in its fields proves nothing either, because a number can stand for something too. So neither `value` nor `identity` is stated. This holds for `DateTime`, `Guid` and `decimal` too: a list of types that are said to be values would derive ownership from names.
 
     const a = source.Token;       // CancellationToken, a struct with a hidden reference
     const b = a;                  // allowed: two names
     source.Cancel();              // a.IsCancellationRequested() and b.IsCancellationRequested() are both true
-    if (a === b) { … }            // refused
+    if (a === b) { … }            // refused: no `identity`
+    if (a.Equals(b)) { … }        // allowed: a method of CancellationToken
 
 What .NET adds to the rules for handles:
 
 - Its form is its .NET type and not an object ([part 1](01-values.md), section 2). A copy copies the bits, as .NET does. Its contents stay in it in lists and as a type argument.
-- A method that .NET does not mark as `readonly` can change the value in its place and takes it by `mut` ([part 8](08-shared-compiler.md), M2).
-- If it has an operator `==`, this is a method with a name, as every operator that a handle cannot have.
+- A method that .NET does not mark as `readonly` can change the value in its place and takes the receiver by `mut`: `hash.Add(1)` with a `HashCode`.
+- Its own comparison is described from its exact metadata: `Equals` with an input of the same type, and `op_Equality` under this name if there is no such `Equals`. `===` is not declared by a class in the language.
 
-Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47 have only public fields and are values, as an `enum` is: everything in them is visible, so whoever has one can take it apart into numbers and make it again. Whether the target may name a few more, such as `DateTime`, is open ([part 8](08-shared-compiler.md), A15).
+Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47 have only public fields and are values, as an `enum` is: everything in them is visible, so whoever has one can take it apart into numbers and make it again.
 
 **Members** have the forms of part 14, section 7. For .NET: a receiver of an extension method is the first input; `params` is one overload with a list and those with 0 to 3 values.
 
@@ -105,6 +108,7 @@ Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47
 | Fact | From |
 | --- | --- |
 | `category` | class, interface, delegate, `struct` with hidden fields: `handle`. `enum`, `struct` with public fields only: `value`. Never `owner` or `view`. |
+| `identity` | `yes` for a class, an interface and a delegate. Not stated for a `struct`. |
 | `copies` | never stated, because it is about an `owner`, and .NET has none |
 | `requires` | `nothing` in the cases below. Otherwise the operation is left out with the reason. |
 | `escapes` | the rules for references of C# 11 and later, see below |
@@ -136,7 +140,7 @@ Three questions are asked one after the other. An answer to one of them says not
 | --- | --- |
 | follows version 2 of the rules | every member without `RequiresUnsafe` |
 | belongs to the pinned framework | every member without `ref`, `Span`, pointer, `nint` or `nuint` in its signature, of a type that `libraries/guarantees` does not list |
-| is proved by `libraries/unchecked` to have no unchecked code | the same |
+| is proved to have no unchecked code (section 11) | the same |
 | is the assembly of the C# files of the project | what `rules.json` states |
 | any other | nothing. The member is left out: "the library does not say whether this is safe". |
 
@@ -149,13 +153,7 @@ There is no setting by which a project can trust a library.
       import { Console } from "System";
       Console.WriteLine("hello");              // described: System.Console has no rules, and belongs to the framework
 
-- **No unchecked code** means, read from the assembly that runs:
-  1. no `UnverifiableCode` on the module, only IL in the file, no row for a native import;
-  2. no reference to a member that the second line excludes, and none to a member with `RequiresUnsafe`. How much of the second line counts here is open ([part 8](08-shared-compiler.md), A14); until then all of it;
-  3. no type with an explicit layout. With it a text can be read as an array of numbers without a word `unsafe`, and `UnverifiableCode` is not written (tried);
-  4. every other assembly that it refers to is in one of the first three lines. Otherwise a number could pass through it to code that takes it for an address.
-
-  Example: `xunit.abstractions` passes. `Markdig` has `UnverifiableCode`, so its functions are left out, and a C# file with `rules.json` calls them.
+- **An assembly without unchecked code** is the subject of section 11. `Markdig` has some, so its functions are left out, and a C# file with `rules.json` calls them.
 
 | Public methods of .NET 11 | |
 | --- | ---: |
@@ -248,12 +246,13 @@ Who uses each function of part 11 of the compiler, and what .NET puts in. `comma
 | `addForm`, `restrictModule`, `useAmbient`, `answerMissing` | command | nothing |
 | `answerUnknown` | command, with the reason of `libraries/find` | "no assembly of this project has the namespace `System.Oi`. `System.IO` exists." |
 | `describeModule` | reader | instance: the selection of assemblies, for example `net11.0#5f21…`. Module and native name: the namespace. Content: the digest of the assemblies that have types in it. |
-| `declareItem`, `declareMember` | reader | the id `System.Runtime!System.IO.File.ReadAllText(string)`, the native name, the text |
+| `declareItem` | nobody | .NET has no function, constant or alias outside of a type |
+| `declareType`, `declareMember` | reader | the id `System.Runtime!System.IO.File.ReadAllText(string)`, the native name, the text |
 | `referTo` | reader | every type of another namespace in a signature |
 | `passOn` | nobody | a namespace has each type once, also if an assembly forwards it. `libraries/assembly` follows this and uses the id of the place where the type is. |
 | `omitItem`, `omittedInput` | reader | the reason of the table in part 14, section 7. Inputs with a form get their type. `never` is stated only where it is proved that nothing can make the type: for pointers, and for a `ref struct` without a form that no described function returns, such as `AppendInterpolatedStringHandler` for `StringBuilder.Append`. |
 | `nameItems`, `nameItem` | reader | for a file with a C# file beside it: each declaration gets the id of the method in the compiled assembly |
-| `stateFact` | reader | `category` for each class, by section 4; `ends`, `accepts`, `escapes`, `provided`, `open`, `sendable`, `shareable`, `keeps` as in section 5. `fails` and `copies` are not stated. That a `struct` has no `===` has no row yet ([part 8](08-shared-compiler.md), M1). |
+| `stateFact` | reader | `category` for each class, by section 4; `ends`, `accepts`, `escapes`, `provided`, `open`, `sendable`, `shareable`, `keeps` as in section 5. `fails` and `copies` are not stated. `identity` is `yes` for the category `handle`, except for a `struct`. |
 | `stateCondition` | reader | for a generic `struct` with public fields of the type `T`, such as `ValueTuple` |
 | `stateWrites` | reader | `ref`, `out` |
 | `stateCalls` | nobody for libraries | the careful values hold. A `rules.json` of a C# file can state better ones. |
@@ -269,3 +268,58 @@ Who uses each function of part 11 of the compiler, and what .NET puts in. `comma
 **Asynchronous functions** are left out until `protocol` exists ([part 8](08-shared-compiler.md), C3).
 
 **Ambient modules.** From rule M5 of part 16 follows a limit for .NET: `"System"` has a type `Index`, `"System.Threading"` a `Mutex`, and `"System.Threading.Tasks"` a `Task`. These three can never be ambient. A small module of the project can pass on what is wanted: `export { Console, DateTime } from "System"`.
+
+## 11. Whether an assembly has unchecked code
+
+This is the third line of the table in section 5. The answer is about a whole assembly. Everything is read from the file that runs, except for the marks of members, which are in the reference assembly (section 2). What the reader cannot decide refuses the assembly. The reason in the omission names the first thing that was found and the method that contains it.
+
+**Conditions on the tables**
+
+1. No `UnverifiableCode` on the module, only IL in the file, no native import, no method without IL except abstract ones and those of delegates.
+2. No type with an explicit layout.
+3. No pointer, function pointer or pinned type in a signature or a local. No method that has locals and does not set them to zero.
+4. Every member of another assembly that is used exists in its reference assembly and is accessible there. **The native compiler does not check this:** a program that sets the private field `_size` of a `List<int>` to 9 is built without a warning and prints 9. The JIT refuses it.
+5. No reference to a member with `RequiresUnsafe`, except for the constructor of a span in the two sequences below; to a type in `libraries/guarantees`; or to a member that calls or changes something through reflection: `Invoke`, `InvokeMember`, `GetValue`, `SetValue`, `SetValueDirect` and `CreateDelegate` of the types of `System.Reflection` and of `Type` and `Delegate`, `DynamicInvoke`, `Activator` except for `CreateInstance<T>()`, `CallSite`, `Compile` of an expression, `GetUninitializedObject`, `System.Reflection.Emit`.
+6. Every other assembly that it refers to is in one of the first three lines of the table.
+
+**Instructions that decide alone.** Finding one refuses the assembly.
+
+| Instruction | Remark |
+| --- | --- |
+| `calli`, `jmp`, `arglist`, `mkrefany`, `refanyval`, `refanytype`, `no.` | |
+| `cpblk`, `initblk`, `unaligned.` | Safe C# writes them for one form: `stackalloc int[] { 1, 2, 3 }`. It is refused as well, because its sequence has many variants. |
+| `localloc` | allowed in the two sequences that C# writes for `Span<T> s = stackalloc T[n]`, with a number type as `T`: `ldc b, conv.u, localloc, ldc n, newobj Span<T>` with `b` equal to `n` times the size of `T`; and `ldloc x, conv.u, ldc size, mul.ovf.un, localloc, ldloc x, newobj Span<T>` with the same local `x`, without the multiplication for a size of 1. The same with `ReadOnlySpan<T>`. |
+| `ldftn`, `ldvirtftn` | allowed directly before the `newobj` of a delegate. Whether the method fits the delegate is a question about types. |
+| a byte that is no instruction | |
+
+**All other instructions need the types on the stack.** No list of instructions can replace this. The body of this method has two instructions that every program contains, and it reads a text as an array of numbers:
+
+    .method public static int64[] AsNumbers(object x) { ldarg.0  ret }       // "abcdefgh" has the length 8
+
+It was built and run, and none of the conditions above finds it. So the reader needs a real verification: `libraries/verify` goes through each body and knows the type of every value on the stack.
+
+| Instruction | Accepted only if |
+| --- | --- |
+| `ldind`, `stind`, `ldobj`, `stobj`, `cpobj`, `initobj`, `ldfld`, `ldflda`, `stfld` | the address is a managed one to exactly this type, or the object has this field. A number, a pointer or another type is refused. |
+| `conv`, arithmetic, comparison | the operands are numbers. An address or an object as an operand is refused, except for a comparison with null or of two of the same kind. Safe C# writes `conv.i` and `conv.u` for `nint`, so these alone say nothing. |
+| `ret`, `stloc`, `starg`, `stsfld`, `stelem`, `call`, `callvirt`, `newobj`, `throw`, `box`, `constrained.` | the value can stand for the type that is expected, by `libraries/assignable`: the same type, a base class, an implemented interface, with variance as the metadata state it |
+| `ldloca`, `ldarga`, `ldelema`, `unbox` | give an address with its type. An address to something that is only for reading is refused for a store. |
+| the result is a reference or a `ref struct` | refused, unless the value can only come from an input that is a reference, from a field of an object or from an element. Otherwise it could refer to a frame that has ended. |
+| a place where two ways meet | both have the same depth, and at each position the same type, or one that can stand for the other |
+| a constructor | the one of the base class was called before `this` is used, except for storing fields |
+| any instruction that is not named here | it has a rule of its own in the table of `metadata/opcode`, or it is refused |
+
+This asks for the classes and interfaces of all assemblies, which the reader has.
+
+**How many pass.** 83 assemblies of packages on one computer. For the types on the stack ILVerify of .NET was used in place of our own:
+
+| After | Assemblies |
+| --- | ---: |
+| the tables and the members (1 to 5) | 15 |
+| the instructions that decide alone | 15 |
+| the types on the stack | 8 |
+| **the assemblies that they refer to (6)** | **3** |
+
+The three are `Microsoft.IdentityModel.Abstractions`, `System.Composition.AttributedModel` and `xunit.abstractions`. Without the types on the stack it would be 5, with the hole above.
+
+**Order of the work.** The third line gives nothing until all conditions exist. So it is built last in slice 7, and until then such an assembly is left out like one with unchecked code. The other lines do not depend on it.

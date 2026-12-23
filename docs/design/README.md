@@ -31,18 +31,18 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | over `T[]` | count and address of the block in locals, no check | 3.10 | yes | - |
 | over `Slice<T>` | the same from the span | 3.10 | yes | - |
 | over text | offset in a local, one or two units | 3.9, 3.10 | yes | - |
-| over `Map` | number in the block of entries, references to key and value | 1.5, 3.10 | yes | M8: an entry as a whole |
+| over `Map` | number in the block of entries, references to key and value | 1.5, 3.10 | yes | - |
 | over `Set` | the same, key only | 1.5, 3.10 | no | - |
 | over `Sequence<T>` | known: state in the frame; else a virtual step | 3.10, 4.3 | yes | - |
 | over a class with `implements Indexed<T>` | `count()` once, `at(i)` as a direct call; an interface value through two words | 3.10 | yes | - |
 | over a class of a library with an index | `Count` and the indexer, the value in a slot of the round | 6.8 | no | **M7**: how a description states it |
 | over any other class of a library | `GetEnumerator` as a `Sequence` | 6.8 | no | left out until its protocol is defined |
 | release on `break`, `return`, error | item, then `Close` of the sequence, once: in the plan on normal ways, in `fault` on an error | 3.10, 2.6 | yes, `break` | - |
-| `function*`, `yield`, `yield*` | a body with a state; the inner sequence is a field of the state | 4.3 | yes, without `yield*` | M4 |
+| `function*`, `yield`, `yield*` | a body with a state; the inner sequence is a field of the state | 4.3 | yes, without `yield*` | - |
 | `async function`, `await` | runs in the frame, an object at the first real wait | 4.2 | yes, both forms of A6 | **A6** and **A1** (Jeswin) |
 | async methods | the same, the receiver is the first input | 4.3 | as functions | A1 |
 | async arrows | the same, captures are lent; what is needed later is copied into the object of the call | 4.3 | no | A1 |
-| `async function*`, `for await` | step that can wait, no task object; state number | 4.3 | no | A1, A6, M4 |
+| `async function*`, `for await` | step that can wait, no task object; state number | 4.3 | no | A1, A6 |
 | their close | table of states, one ordinary call; nested ones in a loop | 4.3 | going on in regions: yes; closing: no | - |
 | asynchronous functions of a library | the task of .NET registers our object | 4.5 | the change of thread: yes | **C3**: left out until `protocol` exists |
 
@@ -81,7 +81,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | `Movable`, `Copyable`, `ImplicitlyCopyable` | nothing; `Move` and `Copy` are operations of core | 1.8, 2.5 | yes, moves | - |
 | `Sendable`, `Shareable` | nothing, except for the kind of count of a `Shared` | 4.6 | - | A1 |
 | `Shared`, `Weak` | object with a count: none, plain or atomic | 4.6 | yes | - |
-| releases of values that contain themselves | a loop with pending work | 2.6 | yes | **A13** (Jeswin); M5 |
+| releases of values that contain themselves | a loop with pending work | 2.6 | yes | **A13** (Jeswin) |
 | `Atomic` | field in place with `Interlocked` | 4.7 | no | - |
 | `Mutex` and its guard | object with `Lock`, test for the same thread first | 4.7 | yes | - |
 
@@ -92,16 +92,16 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | `Unknown` | a value with one `object`, tests of the type | 6.9 | yes, two tests | - (no handle of .NET can become one) |
 | handles | the object | 1.2, 6.4 | not needed | A1 |
 | plain values that cross | a copy of the bits; lists and arrays by element; text with a check for half pairs | 6.4, 6.6 | the check: yes | - |
-| `struct` with hidden fields | a handle without `===`, in the form of its .NET type | 6.4, 1.2 | counted | **M1**, M2; A15 |
+| `struct` with hidden fields | a handle without `===`, in the form of its .NET type | 6.4, 1.2 | counted | - |
 | functions that cross | a delegate, one object | 6.6 | as in C#: yes | not supported at first (part 14, section 9) |
 | slices that cross | the span itself, where the module has the rules | 6.4, 6.5 | - | - |
 | `wantedModules`, `spelledMembers` | used by the command, given to the reader in one batch | 6.10 | - | - |
-| `describeModule`, `declareItem`, `declareMember`, `referTo`, `passOn` | rows of the reader | 6.10 | reading: yes | - |
+| `describeModule`, `declareType`, `declareMember`, `referTo` | rows of the reader | 6.10 | reading: yes | - |
 | the `state…` functions | table of facts, table of functions | 6.5, 6.10 | - | - |
-| safe functions in modules without rules | nothing; the reader asks for the framework, for unchecked code, for `rules.json` | 6.5 | counted | A14 |
+| safe functions in modules without rules | nothing; the reader asks for the framework, for unchecked code, for `rules.json` | 6.5, 6.11 | counted | - |
 | `omitItem`, `omittedInput` | rows with a reason | 6.10 | - | - |
 | ids and links | id from the defining assembly and the .NET signature; table checked before anything is written | 6.3, 6.6, 6.10 | the failure without the check: yes | - |
-| suppliers of interfaces, `open`, `provided` | a sealed class made by `emit/bridge` | 6.6 | no | M6 |
+| suppliers of interfaces, `open`, `provided` | a sealed class made by `emit/bridge` | 6.6 | no | - |
 | native C# files, `nameItem` | compiled first, then read as a library; `publish` compares again | 6.7, 5.5 | the comparison: yes | - |
 | files for one target (`x.cil.ts`) | nothing: `Program` has one module | 6.7 | not needed | - |
 | ambient modules | nothing in the output; the reader answers for candidates | 6.10 | - | `"System"`, `"System.Threading"` and `"System.Threading.Tasks"` can never be ambient |
@@ -109,8 +109,8 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 
 **Findings.** What .NET cannot do well as it is specified, or not at all:
 
-1. **Functions of the program cannot be passed to .NET at first.** .NET does not say on which thread it calls them, and the shared compiler does not support another thread yet (part 14, section 9). So `list.ForEach`, `list.Sort` with a comparison, events, timers and `Thread` are left out. Afterwards such a function cannot change what it has captured and cannot use a handle.
-2. **Few packages prove that they have no unchecked code.** Of 83 assemblies, 5 do as the rule is written, and 13 with the proposal in A14. The others need a C# file with `rules.json`. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
-3. **No handle can live across an `await`** as long as SEND01 stays (A1). `DateTime` is a handle too, unless the target may name it as a value (A15).
+1. **Functions of the program cannot be passed to .NET at first.** .NET does not say on which thread it calls them, and the shared compiler does not support another thread yet (part 14, section 9). So `list.ForEach`, `list.Sort` with a comparison, events, timers and `Thread` are left out. Afterwards such a function cannot change what it has captured and cannot use a handle. Generic classes such as `List<T>` and `Dictionary` wait for the same part.
+2. **Few packages prove that they have no unchecked code.** Of 83 assemblies, 3 do, and these mostly contain interfaces and attributes. The proof needs a verification of the types in every method body (part 6, section 11). The other packages need a C# file with `rules.json`. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
+3. **No handle can live across an `await`** as long as SEND01 stays (A1). `DateTime` and `Guid` are handles too.
 4. **Asynchronous functions, enumerators and `IAsyncEnumerable` of .NET** are left out until `protocol` is defined (C3). Functions with a loan as an input, and those whose late result has a `Dispose`, stay out longer.
 5. **An `await` of something that has ended** costs 0.2 ns or about 30 ns, depending on a decision about the language (A6).

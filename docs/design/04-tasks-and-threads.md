@@ -82,7 +82,7 @@ An item is written to an address that the loop gives. The answer is a number, so
 
 **Protected regions and going on.** Going on inside two regions, one in the other, was tried natively: each region is entered at its beginning, a `switch` jumps on, and after a later failure the `fault` regions run from the inner one to the outer one.
 
-**A loan across a wait.** There is one case: a temporary without a name is lent to a call that has another input with a wait, `use(new P(1), await step())`. The temporary is saved with the indexes and other values that the loan was made with. After the wait the loan is made again from the new place and these values. No call and no index is computed a second time. `Program` says which place it is ([part 8](08-shared-compiler.md), M4). No other loan crosses a wait (part 9, section 6 of the compiler). The frames of this backend rely on that.
+**A loan across a wait.** There is one case: a temporary without a name is lent to a call that has another input with a wait, `use(new P(1), await step())`. The temporary is saved with the indexes and other values that the loan was made with. After the wait the loan is made again from the new place and these values. No call and no index is computed a second time. `Program` says which place it is. No other loan crosses a wait (part 9, section 6 of the compiler). The frames of this backend rely on that.
 
 ## 4. On which thread a task goes on
 

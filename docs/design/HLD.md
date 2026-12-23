@@ -64,10 +64,10 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | D10 | A task runs in the frame of its caller. An object is made at the first wait that is not over yet. .NET's own `async` is not used. | 4 | |
 | D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | open: a rule that binds a task to its thread (A1), and an `await` of something that has ended (A6) |
 | D12 | The runtime is written in C# and shipped as one assembly. NativeAOT leaves out what a program does not use. | 5 | |
-| D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | approval: part 13, section 9 says otherwise (M10) |
-| D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; if its assembly has no unchecked code; or if a C# file with `rules.json` states it. A project cannot trust a library by a setting. | 6 | decided; one detail is open (A14) |
+| D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | accepted |
+| D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; if its assembly has no unchecked code; or if a C# file with `rules.json` states it. A project cannot trust a library by a setting. | 6 | decided. For an assembly without unchecked code the types on the stack are verified. |
 | D15 | A native C# file is compiled first, and its assembly is checked like any library. `publish` compares all assemblies again. | 6, 5 | accepted |
-| D16 | A `struct` with hidden fields is a handle without `===`. Nothing is claimed about its copies or threads. | 6 | decided; whether the target may name values such as `DateTime` is open (A15) |
+| D16 | A `struct` with hidden fields is a handle without `===`. Nothing is claimed about its copies or threads. | 6 | decided, also for `DateTime` and other types that are values in fact |
 | D17 | Releases that the compiler makes need a bounded stack. Types that contain themselves are released in a loop. | 2 | open: decision of Jeswin for all targets (A13). Calls fit the same design. |
 
 ## 5. What is not supported at first
@@ -75,6 +75,7 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | | Until |
 | --- | --- |
 | Windows, macOS, ARM | their tests run |
+| generic classes of .NET, and classes that implement interfaces of .NET | part 14 of the compiler supports type parameters and interfaces in the head of a class of a library |
 | functions of the program as inputs of a .NET library | part 14 of the compiler supports a function that can be called on another thread. Before that, a C# file with `rules.json` can take a function that it calls on the same thread, one call at a time. |
 | a library for C#: a caller in C# that uses functions of a Tsonic program | after slice 8. The entries are written already with .NET types where they fit. |
 | calling a library function that needs a class of the program as a base class | never (decided on 2026-12-23) |
@@ -198,6 +199,8 @@ The complete list. `test/structure` compares it with the disk in both directions
       safety.ts                  which way a member is known to be safe; loans, NativeAOT
       guarantees.ts              what the target states about the pinned framework, by name
       unchecked.ts               whether an assembly without rules has unchecked code
+      verify.ts                  the types on the stack of a method body
+      assignable.ts              whether one .NET type can stand for another
       form.ts                    the Tsonic form of a .NET type, in each direction
       member.ts                  methods, properties, events, constructors, operators
       describe.ts                the answer: modules, declarations, facts, omissions
