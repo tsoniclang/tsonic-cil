@@ -2,11 +2,9 @@ import type { List } from "@platform/list";
 import { is, move, type owned } from "@platform/core";
 import type { Program } from "@program/program";
 import { Link } from "../emit/link.js";
-import type { Bytes } from "../../metadata/bytes.js";
 import { emitTree } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
-import { concat } from "../platform/format.js";
-import { printAssembly } from "../printer/image.js";
+import { printAssembly, type PrintedAssembly } from "../printer/image.js";
 import { Names } from "../printer/names.js";
 import { CilDiagnostic } from "../selection/diagnostic.js";
 import { selectLinks } from "../selection/links.js";
@@ -17,14 +15,14 @@ import { projectFile } from "./project-file.js";
 import { addStart } from "./start.js";
 
 export class CilProject {
-    // The file with the program.
-    readonly assembly: Bytes;
+    // The file with the program, and its debug file.
+    readonly printed: PrintedAssembly;
     // The project file, or null for a library.
     readonly project: string | null;
     readonly exports: List<CilExport>;
 
-    constructor(assembly: owned<Bytes>, project: string | null, exports: owned<List<CilExport>>) {
-        this.assembly = move(assembly);
+    constructor(printed: owned<PrintedAssembly>, project: string | null, exports: owned<List<CilExport>>) {
+        this.printed = move(printed);
         this.project = project;
         this.exports = move(exports);
     }
@@ -49,8 +47,8 @@ export function emitProject(program: Program, options: CilOptions): CilEmission 
     const main = program.main;
     if (main !== null) addStart(link, main);
     const names = new Names(link.tree);
-    let assembly = printAssembly(link.tree, names);
+    let printed = printAssembly(link.tree, names);
     const exports = exportRows(program, link, names);
-    const project = main === null ? null : projectFile(concat(options.name, ".dll"));
-    return new CilEmission(new CilProject(move(assembly), project, move(exports)), null);
+    const project = main === null ? null : projectFile(options.name);
+    return new CilEmission(new CilProject(move(printed), project, move(exports)), null);
 }

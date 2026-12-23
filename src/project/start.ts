@@ -38,6 +38,6 @@ export function addStart(link: mut<Link>, main: InstanceId): void {
     const complete = frame.finish();
     const signature = link.tree.signature(new IdList<ClrType>(), number);
     const whole = link.tree.whole;
-    const start = link.tree.addMethod(new Method(whole, "main", signature, complete));
+    const start = link.tree.addMethod(new Method(whole, "main", signature, null, complete));
     link.tree.start = start;
 }

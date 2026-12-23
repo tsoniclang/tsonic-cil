@@ -119,7 +119,7 @@ export class Link {
         code.append(this.tree.one(ilReturn));
         const locals = this.tree.locals.run(new IdList<Local>());
         const body = new MethodBody(locals, this.tree.group(code), 0);
-        const method = this.tree.addMethod(new Method(owner.definition, constructorName, signature, body));
+        const method = this.tree.addMethod(new Method(owner.definition, constructorName, signature, null, body));
         this.creators.replace(type.position, method.position + 1);
         return method;
     }

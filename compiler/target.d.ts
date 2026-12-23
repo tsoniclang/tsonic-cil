@@ -8,8 +8,12 @@ export interface CilExport {
     readonly type: string;
     readonly method: string;
 }
+export interface CilBytes { readonly rows: readonly number[] }
 export interface CilProject {
-    readonly assembly: { readonly rows: readonly number[] };
+    readonly printed: {
+        readonly assembly: CilBytes;
+        readonly lines: { readonly bytes: CilBytes };
+    };
     readonly project: string | null;
     readonly exports: readonly CilExport[];
 }

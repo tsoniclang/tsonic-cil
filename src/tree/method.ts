@@ -26,13 +26,16 @@ export class Method implements ImplicitlyCopyable {
     // The wanted name. The printer makes it unique.
     readonly name: string;
     readonly signature: Signature;
+    // The source file, or null for a method that no source has.
+    readonly path: string | null;
     // Null until the body is translated.
     readonly body: MethodBody | null;
 
-    constructor(owner: DefinitionId, name: string, signature: Signature, body: MethodBody | null) {
+    constructor(owner: DefinitionId, name: string, signature: Signature, path: string | null, body: MethodBody | null) {
         this.owner = owner;
         this.name = name;
         this.signature = signature;
+        this.path = path;
         this.body = body;
     }
 }

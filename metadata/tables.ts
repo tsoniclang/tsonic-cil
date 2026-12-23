@@ -1,4 +1,4 @@
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { appendRow, createList, editRow, type List, rowAt } from "@platform/list";
 import { Error, move, type mut, type uint32 } from "@platform/core";
 import { Bytes } from "./bytes.js";
@@ -32,7 +32,14 @@ export const tableManifestResource: uint32 = 0x28;
 export const tableGenericParam: uint32 = 0x2a;
 export const tableMethodSpec: uint32 = 0x2b;
 export const tableConstraint: uint32 = 0x2c;
-const tableCount: uint32 = 0x2d;
+// Those of a debug file (Portable PDB 1.0). Its rows also refer to the methods of the assembly.
+export const tableDocument: uint32 = 0x30;
+export const tableMethodDebug: uint32 = 0x31;
+export const tableLocalScope: uint32 = 0x32;
+export const tableLocalVariable: uint32 = 0x33;
+const tableLocalConstant: uint32 = 0x34;
+export const tableImportScope: uint32 = 0x35;
+const tableCount: uint32 = 0x36;
 
 // Indexes that can refer to several tables. The low bits of such an index say which one.
 export const typeOrReference: uint32 = 0;
@@ -75,6 +82,7 @@ class Schema {
         this.definitions();
         this.members();
         this.assemblies();
+        this.debug();
         this.pairs();
         this.attributed();
         this.others();
@@ -151,6 +159,16 @@ class Schema {
         this.table(tableGenericParam, two, two, several + typeOrMethod, name);
         this.table(tableMethodSpec, several + methodOrReference, blob, nothing, nothing);
         this.table(tableConstraint, index + tableGenericParam, several + typeOrReference, nothing, nothing);
+    }
+
+    private debug(this: mut<Schema>): void {
+        this.table(tableDocument, blob, identity, blob, identity);
+        this.table(tableMethodDebug, index + tableDocument, blob, nothing, nothing);
+        this.table(tableLocalScope, index + tableMethodDef, index + tableImportScope, index + tableLocalVariable, index + tableLocalConstant);
+        this.table(tableLocalScope, four, four, nothing, nothing);
+        this.table(tableLocalVariable, two, two, name, nothing);
+        this.table(tableLocalConstant, name, blob, nothing, nothing);
+        this.table(tableImportScope, index + tableImportScope, blob, nothing, nothing);
     }
 
     private group(this: mut<Schema>, set: uint32, first: uint32, second: uint32, third: uint32, fourth: uint32): void {
@@ -236,14 +254,23 @@ export class HeapSizes {
 export class Tables {
     private readonly schema: Schema;
     private cells: List<Uint32Vector>;
+    // How many rows of each table are in the assembly, for a debug file.
+    private outside: Uint32Vector;
 
     constructor() {
         this.schema = new Schema();
         this.cells = createList<Uint32Vector>();
+        this.outside = zeros(tableCount);
         for (let table: uint32 = 0; table < tableCount; table += 1) appendRow(this.cells, new Uint32Vector(0xffff_ffff));
     }
 
-    count(table: uint32): uint32 { return rowAt(this.cells, table).count() / this.schema.width(table); }
+    count(table: uint32): uint32 {
+        const width = this.schema.width(table);
+        return width === 0 ? 0 : rowAt(this.cells, table).count() / width;
+    }
+
+    // The rows of a debug file refer to so many rows of the assembly.
+    refer(this: mut<Tables>, table: uint32, count: uint32): void { this.outside.replace(table, count); }
     // The next cell of the last row, or the first one of a new row.
     cell(this: mut<Tables>, table: uint32, value: uint32): void { editRow(this.cells, table).append(value); }
 
@@ -276,7 +303,7 @@ export class Tables {
     // Whether the column takes four bytes.
     private wide(column: uint32, heaps: HeapSizes): boolean {
         if (column >= several) return this.wideSet(column - several);
-        if (column >= index) return this.count(column - index) > 0xffff;
+        if (column >= index) return this.count(column - index) + this.outside.at(column - index) > 0xffff;
         if (column === name) return heaps.names > 0xffff;
         if (column === identity) return heaps.identities > 0xffff;
         if (column === blob) return heaps.blobs > 0xffff;
@@ -310,7 +337,8 @@ export class Tables {
         output.word(low);
         output.word(high);
         output.word(0x3301_fa00);
-        output.word(0x1600);
+        // The scopes of a debug file have an order too.
+        output.word(this.count(tableLocalScope) === 0 ? 0x1600 : 0x04_1600);
         for (let table: uint32 = 0; table < tableCount; table += 1) {
             const count = this.count(table);
             if (count !== 0) output.word(count);

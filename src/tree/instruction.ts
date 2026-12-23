@@ -124,6 +124,21 @@ export class Mark implements ImplicitlyCopyable {
     constructor(target: TargetId) { this.target = target; }
 }
 
+// What follows is the code of this part of the source. Lines and columns are counted from 1.
+export class Spot implements ImplicitlyCopyable {
+    readonly line: uint32;
+    readonly column: uint32;
+    readonly endLine: uint32;
+    readonly endColumn: uint32;
+
+    constructor(line: uint32, column: uint32, endLine: uint32, endColumn: uint32) {
+        this.line = line;
+        this.column = column;
+        this.endLine = endLine;
+        this.endColumn = endColumn;
+    }
+}
+
 // Instructions in order, as one.
 export class Group implements ImplicitlyCopyable {
     readonly items: Run<Instruction>;
@@ -163,5 +178,5 @@ export class Region implements ImplicitlyCopyable {
     }
 }
 
-export type Instruction = Plain | WithNumber | WithBits | WithLocal | WithInput | Jump | Invoke | WithField | WithType | WithText | Mark | Group | Region;
+export type Instruction = Plain | WithNumber | WithBits | WithLocal | WithInput | Jump | Invoke | WithField | WithType | WithText | Mark | Spot | Group | Region;
 export type InstructionId = Id<Instruction>;

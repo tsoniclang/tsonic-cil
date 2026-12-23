@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Runtime>$(MSBuildThisFileDirectory)../../../dist/runtime/Tsonic.Runtime.dll</Runtime>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Tsonic.Runtime" HintPath="$(Runtime)" />
+  </ItemGroup>
+</Project>

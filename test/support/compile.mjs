@@ -5,19 +5,28 @@ import { api, build, cases, outcomeOf } from "./frontend.mjs";
 
 const runtime = fileURLToPath(new URL("../../dist/runtime/Tsonic.Runtime.dll", import.meta.url));
 
-// Functions of .NET that the programs of the tests print with.
-export const output = {
-    text: ["print", "text: string"], integer: ["printInteger", "value: int64"], float: ["printFloat", "value: float64"], truth: ["printTruth", "value: boolean"],
-};
-const declared = Object.values(output).map(([name, input]) => `export declare function ${name}(${input}): void;\n`).join("");
-const facts = { fails: "yes", ends: "yes", reenters: "no", thread: "any", requires: "nothing", inputs: [{ escapes: "no" }] };
-const named = Object.values(output).map(([name]) => ({ id: "test:" + name, name, facts }));
+const facts = { fails: "yes", ends: "yes", reenters: "no", thread: "any", requires: "nothing" };
+
+// Functions of .NET for the programs of the tests: the declaration, and the static method behind it.
+const natives = [
+    ["print", "text: string", "void", "System.Console", "Console", "WriteLine"],
+    ["printInteger", "value: int64", "void", "System.Console", "Console", "WriteLine"],
+    ["printFloat", "value: float64", "void", "System.Console", "Console", "WriteLine"],
+    ["printTruth", "value: boolean", "void", "System.Console", "Console", "WriteLine"],
+    // Nanoseconds, on Linux.
+    ["now", "", "int64", "System.Runtime", "Diagnostics.Stopwatch", "GetTimestamp"],
+];
+const declared = natives.map(([name, input, result]) => `export declare function ${name}(${input}): ${result};\n`).join("");
+const named = natives.map(([name, input]) => ({ id: "test:" + name, name, facts: { ...facts, inputs: input === "" ? [] : [{ escapes: "no" }] } }));
 const console = { instance: "test", module: "console", logical: "console.ts", path: "console.ts", text: declared, bytes: Buffer.from(declared), named };
 
 function linked(name) {
     const options = api.createOptions(name);
-    api.referAssembly(options, "System.Console", 11, 0xb03f5f7f, 0x11d50a3a);
-    for (const { id } of named) api.linkFunction(options, id, "System.Console", "System", "Console", "WriteLine");
+    for (const assembly of new Set(natives.map(row => row[3]))) api.referAssembly(options, assembly, 11, 0xb03f5f7f, 0x11d50a3a);
+    for (const [own, , , assembly, type, method] of natives) {
+        const parts = ["System", ...type.split(".")], last = parts.pop();
+        api.linkFunction(options, "test:" + own, assembly, parts.join("."), last, method);
+    }
     return options;
 }
 
@@ -51,9 +60,15 @@ export async function folder() {
     return await mkdtemp(resolve(".temp/case-"));
 }
 
-export async function write(target, name, project) {
+// The assembly and its debug file.
+export async function save(target, name, { assembly, lines }) {
     await mkdir(target, { recursive: true });
-    await writeFile(join(target, name + ".dll"), Uint8Array.from(project.assembly.rows));
+    await writeFile(join(target, name + ".dll"), Uint8Array.from(assembly.rows));
+    await writeFile(join(target, name + ".pdb"), Uint8Array.from(lines.bytes.rows));
+}
+
+export async function write(target, name, project) {
+    await save(target, name, project.printed);
     if (project.project !== null) await writeFile(join(target, name + ".csproj"), project.project);
     await copyFile(runtime, join(target, "Tsonic.Runtime.dll"));
 }

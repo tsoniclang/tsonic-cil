@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { LoopId } from "@core/marks";
-import type { SlotId } from "@core/slot";
+import type { Slot, SlotId } from "@core/slot";
 import { appendRow, createList, exchangeRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
 import { type OpCode, ilLoadLocal, ilLoadLocalAddress, ilStoreLocal } from "../../metadata/opcode.js";
@@ -77,8 +77,8 @@ export class Frame {
     private loops: List<LoopTargets | null>;
     // The temporary that a store gave its value last. It can be the value of a branch.
     branch: SlotId | null;
-    // Whether operations were left out because control never reaches them. Then a value can be without a use.
-    cut: boolean;
+    // Slots that got a held value, in this order. Some of them are not held any more.
+    pending: IdList<Slot>;
 
     constructor(link: mut<Link>, slots: uint32, loops: uint32) {
         this.link = link;
@@ -90,7 +90,7 @@ export class Frame {
         this.held = createList<Held | null>();
         this.loops = createList<LoopTargets | null>();
         this.branch = null;
-        this.cut = false;
+        this.pending = new IdList<Slot>();
         for (let slot: uint32 = 0; slot < slots; slot += 1) {
             appendRow<Home | null>(this.homes, null);
             appendRow<Held | null>(this.held, null);
@@ -147,6 +147,7 @@ export class Frame {
     hold(this: mut<Frame>, slot: SlotId, value: Held): void {
         if (this.holds(slot)) throw new Error("A temporary that got two values");
         replaceRow<Held | null>(this.held, slot.position, value);
+        this.pending.append(slot);
     }
 
     holds(slot: SlotId): boolean { return rowAt(this.held, slot.position) !== null; }
@@ -176,7 +177,7 @@ export class Frame {
     finish(this: mut<Frame>): MethodBody {
         if (this.starts.count() !== 0) throw new Error("The body is not complete");
         for (let slot: uint32 = 0; slot < rowCount(this.held); slot += 1) {
-            if (rowAt(this.held, slot) !== null && !this.cut) throw new Error("A value that nothing uses");
+            if (rowAt(this.held, slot) !== null) throw new Error("A value that nothing uses");
         }
         const locals = this.link.tree.locals.run(this.locals);
         const code = this.link.tree.group(this.code);

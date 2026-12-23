@@ -5,7 +5,7 @@ const load = path => import(new URL("../test/" + path, import.meta.resolve("@tso
 
 export const cases = await load("cases/read.mjs");
 export const { build, outcomeOf } = await load("cases/current.mjs");
-export const { judge } = await load("cases/judge.mjs");
+export const { compareCalls } = await load("cases/compare.mjs");
 export const { checkStructure, inspect } = await load("architecture/rules.ts");
 export const { unused } = await load("architecture/unused.ts");
 export { api };

@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const root = process.env.DOTNET_ROOT;
-const command = root ? join(root, "dotnet") : "dotnet";
+export const dotnetCommand = root ? join(root, "dotnet") : "dotnet";
 const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1" };
 
 // Runs a program to its end: { code, out, error }.
@@ -14,7 +14,7 @@ export function run(file, args, options = {}) {
     });
 }
 
-export function dotnet(...args) { return run(command, args); }
+export function dotnet(...args) { return run(dotnetCommand, args); }
 
 // Runs an assembly with the JIT.
 export async function start(folder, name) {

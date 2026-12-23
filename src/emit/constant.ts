@@ -20,8 +20,8 @@ function scalar(value: Scalar): Instruction {
 
 // The fields of an object one after the other.
 function object(frame: mut<Frame>, program: Program, constant: AggregateConstant): void {
-    const shared = frame.link.layout.shapes.classAt(constant.type).shared();
     const type = frame.link.type(constant.type);
+    const shared = frame.link.layout.shapes.classAt(constant.type).shared();
     const local = frame.local(null, type);
     if (shared) {
         const creator = frame.link.creator(constant.type);

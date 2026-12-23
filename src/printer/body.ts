@@ -1,11 +1,11 @@
 import type { Id } from "@base/id";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type borrow, Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
+import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Bytes } from "../../metadata/bytes.js";
 import { ilEndFinally, ilJump, ilLeave, ilLoadNumber, ilLoadObject, ilLoadSingle, ilLoadText, ilNewObject, ilReturn, ilStoreObject, ilThrow, type OpCode } from "../../metadata/opcode.js";
 import { elementVoid } from "../../metadata/signature.js";
 import { tableField, tableMethodDef } from "../../metadata/tables.js";
-import { Group, type InstructionId, Invoke, Jump, Mark, Plain, Region, regionCatch, regionFault, regionFinally, type WithBits, WithField, WithInput, WithLocal, WithNumber, WithText, WithType } from "../tree/instruction.js";
+import { Group, type InstructionId, Invoke, Jump, Mark, Plain, Region, regionCatch, regionFault, regionFinally, Spot, type WithBits, WithField, WithInput, WithLocal, WithNumber, WithText, WithType } from "../tree/instruction.js";
 import { MethodKey, type Signature } from "../tree/member.js";
 import type { Method, MethodBody } from "../tree/method.js";
 import type { Tree } from "../tree/tree.js";
@@ -31,6 +31,44 @@ class RegionRow implements ImplicitlyCopyable {
     }
 }
 
+// Where the code of a part of the source begins.
+export class SpotRow implements ImplicitlyCopyable {
+    readonly at: uint32;
+    readonly spot: Spot;
+
+    constructor(at: uint32, spot: Spot) {
+        this.at = at;
+        this.spot = spot;
+    }
+}
+
+// The same before the jumps have a length.
+class OpenSpot implements ImplicitlyCopyable {
+    readonly at: Point;
+    readonly spot: Spot;
+
+    constructor(at: Point, spot: Spot) {
+        this.at = at;
+        this.spot = spot;
+    }
+}
+
+// What the debug file and the row of a method need to know about its code.
+export class PrintedBody {
+    readonly start: uint32;
+    readonly size: uint32;
+    // The token of the types of its locals, or zero.
+    readonly locals: uint32;
+    readonly spots: List<SpotRow>;
+
+    constructor(start: uint32, size: uint32, locals: uint32, spots: owned<List<SpotRow>>) {
+        this.start = start;
+        this.size = size;
+        this.locals = locals;
+        this.spots = move(spots);
+    }
+}
+
 // Whether the type has no value.
 function nothing(tree: Tree, id: ClrTypeId): boolean {
     const type = tree.types.at(id);
@@ -46,6 +84,7 @@ class BodyWriter {
     depth: Depth;
     // An inner region stands before the one around it, as the format asks for.
     regions: List<RegionRow>;
+    private spots: List<OpenSpot>;
     private readonly returns: boolean;
 
     constructor(tree: Tree, order: Order, tokens: mut<Tokens>, method: Method, body: MethodBody) {
@@ -55,6 +94,7 @@ class BodyWriter {
         this.code = new Code(body.targets);
         this.depth = new Depth(body.targets);
         this.regions = createList<RegionRow>();
+        this.spots = createList<OpenSpot>();
         this.returns = !nothing(tree, method.signature.result);
     }
 
@@ -70,11 +110,15 @@ class BodyWriter {
                 const item = this.tree.instructions.item(row.items, position);
                 this.write(item);
             }
-        } else if (is<Region>(row)) this.region(row);
-        else if (is<Mark>(row)) {
+        } else if (is<Mark>(row)) {
             this.depth.mark(row.target);
             this.code.mark(row.target);
-        } else if (is<Jump>(row)) this.jump(row);
+        } else if (!this.depth.reached) {
+            // What control never reaches is not written.
+            return;
+        } else if (is<Region>(row)) this.region(row);
+        else if (is<Spot>(row)) this.spot(row);
+        else if (is<Jump>(row)) this.jump(row);
         else if (is<Plain>(row)) this.plain(row.code);
         else if (is<Invoke>(row)) this.invoke(row);
         else if (is<WithLocal>(row)) this.slot(row.code, row.local.position);
@@ -85,6 +129,26 @@ class BodyWriter {
             this.code.bytes.word((tableField << 24) | this.order.field(row.field));
             this.depth.step(row.code.takes, row.code.gives);
         } else this.constant(row);
+    }
+
+    // Of several parts of the source at one place, the last one has code.
+    private spot(this: mut<BodyWriter>, spot: Spot): void {
+        const here = this.code.here();
+        const count = rowCount(this.spots);
+        const last = count === 0 ? null : rowAt(this.spots, count - 1).at;
+        const row = new OpenSpot(here, spot);
+        if (last !== null && last.bytes === here.bytes && last.jumps === here.jumps) replaceRow(this.spots, count - 1, row);
+        else appendRow(this.spots, row);
+    }
+
+    // The parts of the source with offsets in the finished code.
+    finished(): List<SpotRow> {
+        let result = createList<SpotRow>();
+        for (let position: uint32 = 0; position < rowCount(this.spots); position += 1) {
+            const row = rowAt(this.spots, position);
+            appendRow(result, new SpotRow(this.code.offset(row.at), row.spot));
+        }
+        return move(result);
     }
 
     private region(this: mut<BodyWriter>, region: Region): void {
@@ -218,20 +282,21 @@ function writeRegions(output: mut<Bytes>, tokens: mut<Tokens>, code: Code, regio
     }
 }
 
-// Adds the method to the code of the assembly. The result is where it starts.
-export function writeBody(output: mut<Bytes>, tree: Tree, order: Order, tokens: mut<Tokens>, method: Method): uint32 {
+// Adds the method to the code of the assembly.
+export function writeBody(output: mut<Bytes>, tree: Tree, order: Order, tokens: mut<Tokens>, method: Method): PrintedBody {
     const body = method.body;
     if (body === null) throw new Error("A method without a body");
     let writer = new BodyWriter(tree, order, tokens, method, body);
     writer.write(body.code);
     const size = writer.code.measure();
+    const spots = writer.finished();
     const locals = tokens.localTypes(body.locals);
     const regions = rowCount(writer.regions) !== 0;
     if (size < 64 && locals === 0 && !regions && writer.depth.most <= 8) {
         const start = output.count();
         output.byte((size << 2) | 2);
         writer.code.write(output);
-        return start;
+        return new PrintedBody(start, size, locals, move(spots));
     }
     output.align(4);
     const start = output.count();
@@ -242,5 +307,5 @@ export function writeBody(output: mut<Bytes>, tree: Tree, order: Order, tokens: 
     output.word(locals);
     writer.code.write(output);
     if (regions) writeRegions(output, tokens, writer.code, writer.regions);
-    return start;
+    return new PrintedBody(start, size, locals, move(spots));
 }

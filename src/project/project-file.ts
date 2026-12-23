@@ -17,12 +17,11 @@ function properties(output: mut<TextPieces>): void {
     line(output, "    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>");
     line(output, "    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>");
     line(output, "    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>");
-    line(output, "    <DebugType>none</DebugType>");
     line(output, "  </PropertyGroup>");
 }
 
-// `assembly` is the name of the file with the program, which is there already. So the step that would run a compiler copies it.
-export function projectFile(assembly: string): string {
+// `name` is the name of the assembly, which is there already with its debug file. So the step that would run a compiler copies it.
+export function projectFile(name: string): string {
     let output = createText();
     line(output, "<Project>");
     line(output, "  <Import Project=\"Sdk.props\" Sdk=\"Microsoft.NET.Sdk\" />");
@@ -32,11 +31,16 @@ export function projectFile(assembly: string): string {
     line(output, "  </ItemGroup>");
     line(output, "  <Import Project=\"Sdk.targets\" Sdk=\"Microsoft.NET.Sdk\" />");
     appendText(output, "  <Target Name=\"CoreCompile\" Inputs=\"");
-    appendText(output, assembly);
-    line(output, "\" Outputs=\"@(IntermediateAssembly)\">");
+    appendText(output, name);
+    appendText(output, ".dll;");
+    appendText(output, name);
+    line(output, ".pdb\" Outputs=\"@(IntermediateAssembly)\">");
     appendText(output, "    <Copy SourceFiles=\"");
-    appendText(output, assembly);
-    line(output, "\" DestinationFiles=\"@(IntermediateAssembly)\" />");
+    appendText(output, name);
+    line(output, ".dll\" DestinationFiles=\"@(IntermediateAssembly)\" />");
+    appendText(output, "    <Copy SourceFiles=\"");
+    appendText(output, name);
+    line(output, ".pdb\" DestinationFiles=\"@(_DebugSymbolsIntermediatePath)\" />");
     line(output, "  </Target>");
     line(output, "</Project>");
     return finishText(output);

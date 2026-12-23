@@ -22,7 +22,8 @@ function declare(link: mut<Link>, program: Program): void {
         const instance = program.rows.instances.at(id);
         const owner = link.modules.of(link.tree, program, instance.module);
         const signature = link.signature(instance.signature);
-        const method = link.tree.addMethod(new Method(owner, textOfInstance(program, id), signature, null));
+        const path = program.rows.modules.at(instance.module).path;
+        const method = link.tree.addMethod(new Method(owner, textOfInstance(program, id), signature, path, null));
         link.declare(id, method);
     }
 }
@@ -30,7 +31,7 @@ function declare(link: mut<Link>, program: Program): void {
 function complete(link: mut<Link>, id: InstanceId, body: MethodBody): void {
     const method = link.method(id);
     const row = link.tree.methods.at(method);
-    const complete = new Method(row.owner, row.name, row.signature, body);
+    const complete = new Method(row.owner, row.name, row.signature, row.path, body);
     link.tree.methods.exchange(method, complete);
 }
 
@@ -49,7 +50,7 @@ function initialize(link: mut<Link>, program: Program): void {
     const nothing = link.tree.nothing();
     const signature = link.tree.signature(new IdList<ClrType>(), nothing);
     const whole = link.tree.whole;
-    link.tree.addMethod(new Method(whole, initializerName, signature, body));
+    link.tree.addMethod(new Method(whole, initializerName, signature, null, body));
 }
 
 // Everything in the program as one assembly.
@@ -57,7 +58,8 @@ export function emitTree(link: mut<Link>, program: Program): void {
     declare(link, program);
     for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
         const id = instanceAt(position);
-        const body = translate(link, program, program.rows.instances.at(id).code);
+        const module = program.rows.instances.at(id).module;
+        const body = translate(link, program, module, program.rows.instances.at(id).code);
         complete(link, id, body);
     }
     initialize(link, program);

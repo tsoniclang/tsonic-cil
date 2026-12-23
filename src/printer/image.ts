@@ -1,11 +1,12 @@
-import { zeros } from "@base/uint32-vector";
-import { hashPair } from "@platform/words";
-import { move, type mut, type uint32 } from "@platform/core";
+import { move, type mut, type owned, type uint32 } from "@platform/core";
 import { Bytes } from "../../metadata/bytes.js";
-import type { Heaps } from "../../metadata/heaps.js";
-import { HeapSizes, tableMethodDef, type Tables } from "../../metadata/tables.js";
+import { Root } from "../../metadata/root.js";
+import { HeapSizes, tableMethodDef } from "../../metadata/tables.js";
+import { concat } from "../platform/format.js";
 import type { Tree } from "../tree/tree.js";
 import { writeBody } from "./body.js";
+import { type Identity, identityOf } from "./identity.js";
+import { type DebugFile, Lines } from "./lines.js";
 import type { Names } from "./names.js";
 import { Order } from "./order.js";
 import { writeDefinitions } from "./tables.js";
@@ -15,68 +16,46 @@ import { Tokens } from "./tokens.js";
 const sectionStart: uint32 = 0x2000;
 const fileStart: uint32 = 0x200;
 const headerSize: uint32 = 72;
+// The size of the row that names the debug file.
+const debugSize: uint32 = 28;
+
+export class PrintedAssembly {
+    readonly assembly: Bytes;
+    readonly lines: DebugFile;
+
+    constructor(assembly: owned<Bytes>, lines: owned<DebugFile>) {
+        this.assembly = move(assembly);
+        this.lines = move(lines);
+    }
+}
 
 function rounded(size: uint32, unit: uint32): uint32 { return (size + unit - 1) & ~(unit - 1); }
 
-function streamHead(root: mut<Bytes>, offset: uint32, size: uint32, name: string): void {
-    root.word(offset);
-    root.word(size);
-    root.text(name);
-    root.byte(0);
-    root.align(4);
-}
-
-// The metadata, and where the identity of the assembly is in it.
-class Metadata {
-    readonly bytes: Bytes;
-    readonly identity: uint32;
-
-    constructor(tables: Tables, heaps: Heaps) {
-        const names = heaps.nameBytes();
-        const literals = heaps.literalBytes();
-        const identities = heaps.identityBytes();
-        const blobs = heaps.blobBytes();
-        const rows = tables.write(new HeapSizes(names.count(), identities.count(), blobs.count()));
-        let root = new Bytes();
-        root.word(0x424a_5342);
-        root.half(1);
-        root.half(1);
-        root.word(0);
-        root.word(12);
-        root.text("v4.0.30319");
-        root.half(0);
-        root.half(0);
-        root.half(5);
-        // The five heads take this many bytes, with their names.
-        let offset = root.count() + 76;
-        streamHead(root, offset, rows.count(), "#~");
-        offset += rows.count();
-        streamHead(root, offset, names.count(), "#Strings");
-        offset += names.count();
-        streamHead(root, offset, literals.count(), "#US");
-        offset += literals.count();
-        streamHead(root, offset, identities.count(), "#GUID");
-        this.identity = offset;
-        offset += identities.count();
-        streamHead(root, offset, blobs.count(), "#Blob");
-        root.append(rows);
-        root.append(names);
-        root.append(literals);
-        root.append(identities);
-        root.append(blobs);
-        this.bytes = move(root);
-    }
-}
-
 // The code of all methods. Its places are written into the rows of the methods.
-function writeCode(tokens: mut<Tokens>, tree: Tree, order: Order): Bytes {
+function writeCode(tokens: mut<Tokens>, lines: mut<Lines>, tree: Tree, order: Order): Bytes {
     let code = new Bytes();
     for (let row: uint32 = 1; row <= tree.methods.count(); row += 1) {
-        const start = writeBody(code, tree, order, tokens, tree.methods.at(order.methodAt(row)));
-        tokens.tables.replace(tableMethodDef, row, 0, sectionStart + headerSize + start);
+        const method = tree.methods.at(order.methodAt(row));
+        const printed = writeBody(code, tree, order, tokens, method);
+        tokens.tables.replace(tableMethodDef, row, 0, sectionStart + headerSize + printed.start);
+        lines.method(tree, row, method, printed);
     }
     code.align(4);
     return move(code);
+}
+
+function metadataOf(tokens: Tokens): Root {
+    const names = tokens.heaps.nameBytes();
+    const identities = tokens.heaps.identityBytes();
+    const blobs = tokens.heaps.blobBytes();
+    const rows = tokens.tables.write(new HeapSizes(names.count(), identities.count(), blobs.count()));
+    let root = new Root("v4.0.30319");
+    root.stream("#~", move(rows));
+    root.stream("#Strings", move(names));
+    root.stream("#US", tokens.heaps.literalBytes());
+    root.stream("#GUID", move(identities));
+    root.stream("#Blob", move(blobs));
+    return move(root);
 }
 
 // What the format of Windows programs asks for before the section (ECMA-335, II.25).
@@ -119,9 +98,12 @@ function writeHeaders(file: mut<Bytes>, size: uint32, runs: boolean): void {
     file.word(16);
 }
 
-function writeSection(file: mut<Bytes>, size: uint32): void {
-    // Of the 16 parts that a program can have, there is only the header of .NET.
-    file.zeros(14 * 8);
+// Of the 16 parts that a program can have, there are two: the row that names the debug file, and the header of .NET.
+function writeSection(file: mut<Bytes>, size: uint32, debug: uint32): void {
+    file.zeros(6 * 8);
+    file.word(sectionStart + debug);
+    file.word(debugSize);
+    file.zeros(7 * 8);
     file.word(sectionStart);
     file.word(headerSize);
     file.zeros(8);
@@ -136,55 +118,66 @@ function writeSection(file: mut<Bytes>, size: uint32): void {
     file.align(fileStart);
 }
 
-function writeRuntimeHeader(file: mut<Bytes>, code: uint32, metadata: uint32, start: uint32): void {
+function writeRuntimeHeader(file: mut<Bytes>, metadata: uint32, size: uint32, start: uint32): void {
     file.word(headerSize);
     file.half(2);
     file.half(5);
-    file.word(sectionStart + headerSize + code);
-    file.word(metadata);
+    file.word(sectionStart + metadata);
+    file.word(size);
     // Only IL.
     file.word(1);
     file.word(start);
     file.zeros(48);
 }
 
-// An identity that follows from the contents, so that the same program gives the same bytes.
-function identify(file: mut<Bytes>, place: uint32): void {
-    let lanes = zeros(4);
-    for (let position: uint32 = 0; position < file.count(); position += 4) {
-        const word = file.at(position) | (file.at(position + 1) << 8) | (file.at(position + 2) << 16) | (file.at(position + 3) << 24);
-        const lane = (position >> 2) & 3;
-        const next = hashPair(lanes.at(lane), word);
-        lanes.replace(lane, next);
-    }
-    let sum: uint32 = 0;
-    for (let round: uint32 = 0; round < 8; round += 1) {
-        sum = hashPair(sum, lanes.at(round & 3));
-        lanes.replace(round & 3, sum);
-    }
-    file.replaceWord(place, lanes.at(0));
-    // Two groups of bits say how an identity was made: here from its contents.
-    file.replaceWord(place + 4, (lanes.at(1) & 0x0fff_ffff) | 0x8000_0000);
-    file.replaceWord(place + 8, (lanes.at(2) & 0xffff_ff3f) | 0x80);
-    file.replaceWord(place + 12, lanes.at(3));
+// Names the debug file that belongs to this assembly. `place` is where the row begins in the section.
+function debugRow(name: string, identity: Identity, place: uint32): Bytes {
+    let entry = new Bytes();
+    entry.text("RSDS");
+    identity.write(entry);
+    entry.word(1);
+    entry.text(name);
+    entry.byte(0);
+    let bytes = new Bytes();
+    bytes.word(0);
+    bytes.word(0);
+    // The portable format, version 1.0.
+    bytes.word(0x504d_0100);
+    bytes.word(2);
+    bytes.word(entry.count());
+    bytes.word(sectionStart + place + debugSize);
+    bytes.word(fileStart + place + debugSize);
+    bytes.append(entry);
+    bytes.align(4);
+    return move(bytes);
 }
 
-// The file of an assembly.
-export function printAssembly(tree: Tree, names: Names): Bytes {
+// The assembly and its debug file.
+export function printAssembly(tree: Tree, names: Names): PrintedAssembly {
     const order = new Order(tree);
     let tokens = new Tokens(tree);
+    let lines = new Lines();
     writeDefinitions(tokens, tree, names, order);
-    const code = writeCode(tokens, tree, order);
-    const metadata = new Metadata(tokens.tables, tokens.heaps);
-    const size = headerSize + code.count() + metadata.bytes.count();
-    const start = tree.start;
+    const code = writeCode(tokens, lines, tree, order);
+    const root = metadataOf(tokens);
+    let metadata = new Bytes();
+    root.write(metadata);
+    const first = tree.start;
+    const start: uint32 = first === null ? 0 : (tableMethodDef << 24) | order.method(first);
+    const debug = lines.write(tokens.tables, start);
+    const place = headerSize + code.count();
+    const end = place + metadata.count();
+    const row = debugRow(concat(tree.name, ".pdb"), debug.identity, end);
+    const size = end + row.count();
     let file = new Bytes();
-    writeHeaders(file, size, start !== null);
-    writeSection(file, size);
-    writeRuntimeHeader(file, code.count(), metadata.bytes.count(), start === null ? 0 : (tableMethodDef << 24) | order.method(start));
+    writeHeaders(file, size, first !== null);
+    writeSection(file, size, end);
+    writeRuntimeHeader(file, place, metadata.count(), start);
     file.append(code);
-    file.append(metadata.bytes);
+    file.append(metadata);
+    file.append(row);
     file.align(fileStart);
-    identify(file, fileStart + headerSize + code.count() + metadata.identity);
-    return move(file);
+    const identity = identityOf(file);
+    identity.replace(file, fileStart + place + root.offset("#GUID"));
+    return new PrintedAssembly(move(file), move(debug));
 }

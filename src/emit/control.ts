@@ -1,7 +1,7 @@
 import { BreakExit, ContinueExit, type Exit, ReturnExit } from "@core/control";
 import type { SlotId } from "@core/slot";
 import { Error, is, type mut } from "@platform/core";
-import { ilJump, ilLoadInput, ilLoadNull, ilReturn, ilStoreObject, ilThrow } from "../../metadata/opcode.js";
+import { ilJump, ilLoadInput, ilReturn, ilStoreObject } from "../../metadata/opcode.js";
 import { passAddress } from "../layout/result.js";
 import { WithInput, WithType } from "../tree/instruction.js";
 import { type Frame, InputHome } from "./frame.js";
@@ -40,12 +40,7 @@ export function leave(frame: mut<Frame>, source: Source, exit: Exit): void {
     } else throw new Error("Not written yet: throw");
 }
 
-// Ends a method. A body that gives nothing can reach its end, and .NET wants an instruction there in any case.
+// Ends a method that gives nothing. Every other one ends with a `return` or a failure.
 export function end(frame: mut<Frame>, source: Source): void {
-    if (source.code.body.result === null) {
-        frame.run(ilReturn);
-        return;
-    }
-    frame.run(ilLoadNull);
-    frame.run(ilThrow);
+    if (source.code.body.result === null) frame.run(ilReturn);
 }
