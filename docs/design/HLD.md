@@ -65,7 +65,7 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | open: a rule that binds a task to its thread (A1), and an `await` of something that has ended (A6) |
 | D12 | The runtime is written in C# and shipped as one assembly. NativeAOT leaves out what a program does not use. | 5 | |
 | D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | accepted |
-| D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; if its assembly has no unchecked code; or if a C# file with `rules.json` states it. A project cannot trust a library by a setting. | 6 | decided. For an assembly without unchecked code the types on the stack are verified. |
+| D14 | A function is described if its module follows the memory safety rules of .NET 11, then also with `ref` and `Span`; if it belongs to the pinned framework; or if a C# file with `rules.json` states it. A function of any other package is described with a condition, so each call is acknowledged with `unsafe`. A project cannot trust a library by a setting. | 6 | decided |
 | D15 | A native C# file is compiled first, and its assembly is checked like any library. `publish` compares all assemblies again. | 6, 5 | accepted |
 | D16 | A `struct` with hidden fields is a handle without `===`. Nothing is claimed about its copies or threads. | 6 | decided, also for `DateTime` and other types that are values in fact |
 | D17 | Releases that the compiler makes need a bounded stack. Types that contain themselves are released in a loop. | 2 | open: decision of Jeswin for all targets (A13). Calls fit the same design. |
@@ -198,9 +198,6 @@ The complete list. `test/structure` compares it with the disk in both directions
       absence.ts                 what the attributes say about `null`
       safety.ts                  which way a member is known to be safe; loans, NativeAOT
       guarantees.ts              what the target states about the pinned framework, by name
-      unchecked.ts               whether an assembly without rules has unchecked code
-      verify.ts                  the types on the stack of a method body
-      assignable.ts              whether one .NET type can stand for another
       form.ts                    the Tsonic form of a .NET type, in each direction
       member.ts                  methods, properties, events, constructors, operators
       describe.ts                the answer: modules, declarations, facts, omissions

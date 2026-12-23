@@ -18,7 +18,7 @@ Compared with `tsonic` at commit 329e47e7b. What was accepted after it on 2026-1
 | A8 | `GetEnumerator()` with the result `Sequence<T>`, left out until its protocol is defined | part 14, section 7, iteration. Missing: M7 |
 | A9 | careful values for functions that go to .NET; no handle is sendable by itself | part 14, sections 4 and 5 |
 | A10 | half of a pair in the text of a library error becomes U+FFFD | part 18, section 1 |
-| A11 | modules without rules for memory safety: three cases | part 14, section 6. The .NET side is in [part 6](06-libraries.md), sections 5 and 11 |
+| A11 | modules without rules for memory safety: `nothing` for the pinned framework and by `rules.json`, a condition for every other package | part 14, section 6. New. The .NET side is in [part 6](06-libraries.md), section 5 |
 | A12 | a `struct` whose copies are not known to be independent is a handle without `===` | part 14, sections 4 and 5. New: the fact `identity`, and `mut` for a method that changes such a handle |
 | B1 | the flow of loans; whether captures can stay in the frame | part 0, section 7. New: whether a step stays in the same object, whether a use replaces the whole, one answer for all bodies that a call can reach |
 | B2 | what lives across a wait | part 0, section 7. New: the sequence of `yield*` |
@@ -42,6 +42,9 @@ Part 0, section 7 answers three more questions that this backend uses: who made 
 | --- | --- | --- | --- |
 | M7 | `for…of` over a class of a library whose index gives a **value** | part 14, section 7; part 15, section 1 | `at` of `Indexed` gives a loan, and the indexer of .NET gives none. The value has to stand in a slot of the round. 23 classes of .NET have an index. |
 | M9 | two things for the shared cases | part 12 | the external functions with which a program prints, the same in every backend; and output files with bytes, because the result here is an assembly and not a text |
+| M11 | an operation with a condition that is not written as a call | part 9, section 8; part 14, section 7 | UNSAFE01 covers a call and a name used as a value. Not said is what holds if such an operation supplies a requirement of an interface, or is a step of a loop. |
+
+**Example for M11.** A package defines `Rows` with an enumerator of its own, `for (const row of unsafe(() => table.GetRows())) { … }`. Each step calls the package, and no `unsafe` stands at a step. The same happens when a class of a package is passed as an interface and a method is called through it. Proposal: the acknowledgement of the call that returned the object covers both, as for a method that a class of a package overrides.
 
 ## 3. Open: decisions of Jeswin
 

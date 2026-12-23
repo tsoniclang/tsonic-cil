@@ -178,16 +178,7 @@ The runtime form needs `runtime-async=on` in the project and no preview switch.
 | public methods in modules with the rules for memory safety, and without | 25,417 and 24,057 |
 | of the second number: without `ref`, `Span`, pointer, `nint` or `nuint` and of no listed type; left out by the signature; by the list | 22,823; 1,231; 3 |
 | marks for unsafe members on `Marshal`: reference assembly, and the assembly that runs | 97, 0 |
-| a library with a native import and an explicit layout: what its reference assembly shows | the layout, not the import. `UnverifiableCode` is in neither, because C# asks for no `unsafe` here. |
-| a text and an array of `int64` at the same offset of a `struct`, without `unsafe` | builds without a warning, and the text is read as an array of length 8 |
-| `UnsafeAccessor` on the size of a `List<int>`, without `unsafe` | builds without a warning, a list with 2 numbers has the count 9 |
-| 83 assemblies of the NuGet packages on this computer, one version of each, without .NET itself | `UnverifiableCode`: 29; native imports: 21; explicit layout: 9; a reference to a marked member or a listed type: 50 |
-| of these, nothing of that and no reference to: a member with `ref`, `Span` or an address; only unchecked members; also no call through reflection | 5; 28; 12, and 15 with the constructor of a span for `stackalloc` |
-| of these 15: no instruction that decides alone; verified by ILVerify 11.0.1; also every assembly that they refer to | 15; 8; **3** |
-| ILVerify on all 83 | 27 without an error |
-| `ldarg.0, ret` in a method that takes an `object` and returns an `int64[]`, with a text of 8 characters | runs, length 8. ILVerify finds it. |
-| `stfld` to the private `_size` of `List<int>` from another assembly | native: builds without a warning and prints 9. JIT: `FieldAccessException`. |
-| instructions in safe C#: `stackalloc` with a count; with values; `nint` | `localloc` before the constructor of a span; also `cpblk`, `initblk`, `unaligned.`; `conv.i` |
+| packages that can be shown to have no unchecked code, of 83 assemblies on this computer | 3, with a verification of all types on the stack (ILVerify 11.0.1). A list of forbidden instructions proves nothing: `ldarg.0, ret` in a method that takes an `object` and returns an `int64[]` reads a text as numbers. |
 | public structs that are no `ref struct` | 429: 47 with public fields only; 382 with hidden ones, 190 of them without a reference in a field; 13 with `Dispose` |
 
 ## 12. Not tried yet

@@ -10,16 +10,13 @@ No rule in this part names a library. The one exception is a list in `libraries/
 
 | File in `libraries` | Owns | Excludes |
 | --- | --- | --- |
-| assets *(not written yet)* | which packages and assemblies the project has, from `obj/project.assets.json`, which `dotnet restore` writes: for each one the file for compiling and the file that runs | choosing versions, which NuGet does |
+| assets *(not written yet)* | which packages and assemblies the project has, from `obj/project.assets.json`, which `dotnet restore` writes | choosing versions, which NuGet does |
 | find *(not written yet)* | from a name to the assemblies that have types in it | |
 | assembly *(not written yet)* | the public types of one assembly, and types that are forwarded to another one | the format, which is in `metadata` |
 | home *(not written yet)* | module, name and id of a type and a member | |
 | absence *(not written yet)* | nullability | |
 | safety *(not written yet)* | which of the ways of section 5 holds for a member; where a loan goes, NativeAOT, platforms | |
 | guarantees *(not written yet)* | what the target itself states about the pinned framework, by name | everything that metadata say |
-| unchecked *(not written yet)* | whether an assembly without rules has unchecked code: its tables, the members that it uses, and the instructions that decide alone (section 11) | the list of names |
-| verify *(not written yet)* | the types on the stack of one method body, instruction by instruction | whether one type can stand for another |
-| assignable *(not written yet)* | whether a value of one .NET type can stand where another one is expected | |
 | form *(not written yet)* | the Tsonic form of a .NET type as an input and as a result | |
 | member *(not written yet)* | which forms a member has | |
 | describe *(not written yet)* | the answer, with the omissions | the rules of the checker |
@@ -46,7 +43,7 @@ So there is no cache. Measured with the metadata library of .NET. The reader its
 
 **Which assemblies:** the reference assemblies of the SDK, and for each package the file that NuGet has selected for compiling. `dotnet restore` has to run before.
 
-**Two files of one library say different things.** A reference assembly has the signatures and the attributes for the caller. It does not have the private fields and the native imports. The assembly that runs has these, and in .NET 11 it does not have the marks for unsafe members: `Marshal` has 97 of them in the reference assembly and none in the other. So signatures and marks are read from the first file, and unchecked code is looked for in the second one.
+**Marks for unsafe members** are read from the file for compiling. The assemblies of .NET 11 that run do not have them: `Marshal` has 97 in the reference assembly and none in the other.
 
 ## 3. Names
 
@@ -110,7 +107,7 @@ Of the 429 public structs of .NET 11, 382 are handles by this rule. The other 47
 | `category` | class, interface, delegate, `struct` with hidden fields: `handle`. `enum`, `struct` with public fields only: `value`. Never `owner` or `view`. |
 | `identity` | `yes` for a class, an interface and a delegate. Not stated for a `struct`. |
 | `copies` | never stated, because it is about an `owner`, and .NET has none |
-| `requires` | `nothing` in the cases below. Otherwise the operation is left out with the reason. |
+| `requires` | `nothing`, a text, or the operation is left out with the reason: see below |
 | `escapes` | the rules for references of C# 11 and later, see below |
 | `writes` | `ref`: contents and replace. `out`: replace after success. `in`: none. |
 | `fails` | yes. .NET does not say it. |
@@ -140,20 +137,38 @@ Three questions are asked one after the other. An answer to one of them says not
 | --- | --- |
 | follows version 2 of the rules | every member without `RequiresUnsafe` |
 | belongs to the pinned framework | every member without `ref`, `Span`, pointer, `nint` or `nuint` in its signature, of a type that `libraries/guarantees` does not list |
-| is proved to have no unchecked code (section 11) | the same |
 | is the assembly of the C# files of the project | what `rules.json` states |
-| any other | nothing. The member is left out: "the library does not say whether this is safe". |
+| any other | no member. Those that the second line accepts are described with a text in `requires`. |
 
 There is no setting by which a project can trust a library.
 
 - **The mark and the attribute** are compared by their full identity and not by their short name. For a property or an event the accessor that is called counts too.
-- **The pinned framework** is the reference pack `Microsoft.NETCore.App.Ref` of .NET 11.0, found by its pack and not by the name of an assembly. For another version the list is made and tested again. Until then only the first line holds for it.
-- **The list** has the types whose purpose is unchecked memory: `Marshal`, `MemoryMarshal`, `CollectionsMarshal`, `ImmutableCollectionsMarshal`, `SequenceMarshal`, `NativeMemory`, `NativeLibrary`, `GCHandle`, `SafeBuffer`, `Unsafe`, `UnsafeAccessorAttribute`. For calls of a program it decides about one type of 11.0, `ImmutableCollectionsMarshal`, because the others are in modules with rules. For the third line it decides about all of them.
+- **The pinned framework** is the reference pack `Microsoft.NETCore.App.Ref` of .NET 11.0, found by its pack and not by the name of an assembly. For another version the list is made and tested again. Until then its modules without rules are in the last line.
+- **The list** has the types whose purpose is unchecked memory and whose module has no rules. In 11.0 it is one: `ImmutableCollectionsMarshal`. The others, such as `Marshal` and `Unsafe`, are in modules with rules, and their marks decide.
 
       import { Console } from "System";
       Console.WriteLine("hello");              // described: System.Console has no rules, and belongs to the framework
 
-- **An assembly without unchecked code** is the subject of section 11. `Markdig` has some, so its functions are left out, and a C# file with `rules.json` calls them.
+**A package that nobody answers for** is the last line. Its operations are described, and each call has to be acknowledged:
+
+    import { Markdown } from "Markdig";
+    const html = unsafe(() => Markdown.ToHtml(text));     // requires: "Markdig 0.38 is not known to be safe for memory, nor are the objects that it returns"
+
+- **The text** has the name and the version of the package that contains the module. This also holds for a part of .NET outside of the pinned framework, such as ASP.NET.
+- **Every operation has it:** a function, a constructor, a method, the reading and writing of a property. A constant and an `enum` have none, because no code of the package runs.
+- **Left out all the same** is what an acknowledgement cannot repair: a member that the second line excludes because of its signature, members for reflection, types that must be derived from, and what does not work with NativeAOT.
+- **The way without `unsafe`** is a small C# file around the package with a `rules.json`, for which its author answers.
+- Why the metadata are not asked for more: a missing `UnverifiableCode` proves nothing, and neither does a list of instructions. With a verification of all types, 3 of 83 packages would pass.
+
+**Handles that such a package returns.** Each method belongs to the module that defines it:
+
+    const pipeline = unsafe(() => builder.Build());       // Markdig defines Build, and MarkdownPipeline with its methods
+    const stream = unsafe(() => archive.Open(name));      // the package returns a Stream
+    stream.ReadByte();                                    // Stream belongs to the framework: no unsafe
+
+In the last line code of the package can run, because its class can override `ReadByte`. The compiler cannot see that. So the acknowledgement of the call that returned the object covers what the object does later, and the text says so. The same holds for a delegate that comes back: it is a handle, and `Invoke` belongs to the module of the delegate type.
+
+**Functions that such a package calls.** What runs is a function of the program, which has been checked. The acknowledgement is about memory only and says nothing about when, how often and on which thread the function is called. So `calls` has the careful values, as for the framework, and such an operation is not supported at first. A C# file can state better values.
 
 | Public methods of .NET 11 | |
 | --- | ---: |
@@ -268,58 +283,3 @@ Who uses each function of part 11 of the compiler, and what .NET puts in. `comma
 **Asynchronous functions** are left out until `protocol` exists ([part 8](08-shared-compiler.md), C3).
 
 **Ambient modules.** From rule M5 of part 16 follows a limit for .NET: `"System"` has a type `Index`, `"System.Threading"` a `Mutex`, and `"System.Threading.Tasks"` a `Task`. These three can never be ambient. A small module of the project can pass on what is wanted: `export { Console, DateTime } from "System"`.
-
-## 11. Whether an assembly has unchecked code
-
-This is the third line of the table in section 5. The answer is about a whole assembly. Everything is read from the file that runs, except for the marks of members, which are in the reference assembly (section 2). What the reader cannot decide refuses the assembly. The reason in the omission names the first thing that was found and the method that contains it.
-
-**Conditions on the tables**
-
-1. No `UnverifiableCode` on the module, only IL in the file, no native import, no method without IL except abstract ones and those of delegates.
-2. No type with an explicit layout.
-3. No pointer, function pointer or pinned type in a signature or a local. No method that has locals and does not set them to zero.
-4. Every member of another assembly that is used exists in its reference assembly and is accessible there. **The native compiler does not check this:** a program that sets the private field `_size` of a `List<int>` to 9 is built without a warning and prints 9. The JIT refuses it.
-5. No reference to a member with `RequiresUnsafe`, except for the constructor of a span in the two sequences below; to a type in `libraries/guarantees`; or to a member that calls or changes something through reflection: `Invoke`, `InvokeMember`, `GetValue`, `SetValue`, `SetValueDirect` and `CreateDelegate` of the types of `System.Reflection` and of `Type` and `Delegate`, `DynamicInvoke`, `Activator` except for `CreateInstance<T>()`, `CallSite`, `Compile` of an expression, `GetUninitializedObject`, `System.Reflection.Emit`.
-6. Every other assembly that it refers to is in one of the first three lines of the table.
-
-**Instructions that decide alone.** Finding one refuses the assembly.
-
-| Instruction | Remark |
-| --- | --- |
-| `calli`, `jmp`, `arglist`, `mkrefany`, `refanyval`, `refanytype`, `no.` | |
-| `cpblk`, `initblk`, `unaligned.` | Safe C# writes them for one form: `stackalloc int[] { 1, 2, 3 }`. It is refused as well, because its sequence has many variants. |
-| `localloc` | allowed in the two sequences that C# writes for `Span<T> s = stackalloc T[n]`, with a number type as `T`: `ldc b, conv.u, localloc, ldc n, newobj Span<T>` with `b` equal to `n` times the size of `T`; and `ldloc x, conv.u, ldc size, mul.ovf.un, localloc, ldloc x, newobj Span<T>` with the same local `x`, without the multiplication for a size of 1. The same with `ReadOnlySpan<T>`. |
-| `ldftn`, `ldvirtftn` | allowed directly before the `newobj` of a delegate. Whether the method fits the delegate is a question about types. |
-| a byte that is no instruction | |
-
-**All other instructions need the types on the stack.** No list of instructions can replace this. The body of this method has two instructions that every program contains, and it reads a text as an array of numbers:
-
-    .method public static int64[] AsNumbers(object x) { ldarg.0  ret }       // "abcdefgh" has the length 8
-
-It was built and run, and none of the conditions above finds it. So the reader needs a real verification: `libraries/verify` goes through each body and knows the type of every value on the stack.
-
-| Instruction | Accepted only if |
-| --- | --- |
-| `ldind`, `stind`, `ldobj`, `stobj`, `cpobj`, `initobj`, `ldfld`, `ldflda`, `stfld` | the address is a managed one to exactly this type, or the object has this field. A number, a pointer or another type is refused. |
-| `conv`, arithmetic, comparison | the operands are numbers. An address or an object as an operand is refused, except for a comparison with null or of two of the same kind. Safe C# writes `conv.i` and `conv.u` for `nint`, so these alone say nothing. |
-| `ret`, `stloc`, `starg`, `stsfld`, `stelem`, `call`, `callvirt`, `newobj`, `throw`, `box`, `constrained.` | the value can stand for the type that is expected, by `libraries/assignable`: the same type, a base class, an implemented interface, with variance as the metadata state it |
-| `ldloca`, `ldarga`, `ldelema`, `unbox` | give an address with its type. An address to something that is only for reading is refused for a store. |
-| the result is a reference or a `ref struct` | refused, unless the value can only come from an input that is a reference, from a field of an object or from an element. Otherwise it could refer to a frame that has ended. |
-| a place where two ways meet | both have the same depth, and at each position the same type, or one that can stand for the other |
-| a constructor | the one of the base class was called before `this` is used, except for storing fields |
-| any instruction that is not named here | it has a rule of its own in the table of `metadata/opcode`, or it is refused |
-
-This asks for the classes and interfaces of all assemblies, which the reader has.
-
-**How many pass.** 83 assemblies of packages on one computer. For the types on the stack ILVerify of .NET was used in place of our own:
-
-| After | Assemblies |
-| --- | ---: |
-| the tables and the members (1 to 5) | 15 |
-| the instructions that decide alone | 15 |
-| the types on the stack | 8 |
-| **the assemblies that they refer to (6)** | **3** |
-
-The three are `Microsoft.IdentityModel.Abstractions`, `System.Composition.AttributedModel` and `xunit.abstractions`. Without the types on the stack it would be 5, with the hole above.
-
-**Order of the work.** The third line gives nothing until all conditions exist. So it is built last in slice 7, and until then such an assembly is left out like one with unchecked code. The other lines do not depend on it.

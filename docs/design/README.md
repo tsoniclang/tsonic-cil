@@ -98,7 +98,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 | `wantedModules`, `spelledMembers` | used by the command, given to the reader in one batch | 6.10 | - | - |
 | `describeModule`, `declareType`, `declareMember`, `referTo` | rows of the reader | 6.10 | reading: yes | - |
 | the `state…` functions | table of facts, table of functions | 6.5, 6.10 | - | - |
-| safe functions in modules without rules | nothing; the reader asks for the framework, for unchecked code, for `rules.json` | 6.5, 6.11 | counted | - |
+| functions in modules without rules | nothing; `requires` has a text for a package outside of the framework | 6.5 | counted | M11 |
 | `omitItem`, `omittedInput` | rows with a reason | 6.10 | - | - |
 | ids and links | id from the defining assembly and the .NET signature; table checked before anything is written | 6.3, 6.6, 6.10 | the failure without the check: yes | - |
 | suppliers of interfaces, `open`, `provided` | a sealed class made by `emit/bridge` | 6.6 | no | - |
@@ -110,7 +110,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47
 **Findings.** What .NET cannot do well as it is specified, or not at all:
 
 1. **Functions of the program cannot be passed to .NET at first.** .NET does not say on which thread it calls them, and the shared compiler does not support another thread yet (part 14, section 9). So `list.ForEach`, `list.Sort` with a comparison, events, timers and `Thread` are left out. Afterwards such a function cannot change what it has captured and cannot use a handle. Generic classes such as `List<T>` and `Dictionary` wait for the same part.
-2. **Few packages prove that they have no unchecked code.** Of 83 assemblies, 3 do, and these mostly contain interfaces and attributes. The proof needs a verification of the types in every method body (part 6, section 11). The other packages need a C# file with `rules.json`. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
+2. **Every call of a package outside of the framework stands in `unsafe(() => …)`,** or in a C# file with `rules.json`. Nothing in the metadata of a package proves that it has no unchecked code. For the framework itself the question is settled: 22,823 of the 24,057 public methods in modules without rules are safe, and in the others all without a mark.
 3. **No handle can live across an `await`** as long as SEND01 stays (A1). `DateTime` and `Guid` are handles too.
 4. **Asynchronous functions, enumerators and `IAsyncEnumerable` of .NET** are left out until `protocol` is defined (C3). Functions with a loan as an input, and those whose late result has a `Dispose`, stay out longer.
 5. **An `await` of something that has ended** costs 0.2 ns or about 30 ns, depending on a decision about the language (A6).
