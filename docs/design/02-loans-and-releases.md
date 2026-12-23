@@ -12,10 +12,10 @@ The compiler has proved all loans and has written down every release. This part 
 | layout/stored *(not written yet)* | which types are stored, which slots need a cell, which captures an object | why a loan needs an address |
 | layout/lent *(not written yet)* | the form of each loan, from the two files before | |
 | layout/release *(not written yet)* | which types have something to do at their release, and which of them contain themselves | the order |
-| emit/place *(not written yet)* | a place as a value, as a reference, or as an object with a distance | |
-| emit/transfer *(not written yet)* | `Move`, `Copy`, `Borrow`, `Write` | |
+| emit/place | a place as a value, as a reference, or as an object with a distance | |
+| emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/cases, emit/flags *(not written yet)* | the different lists in a protected region, conditional owners | what one release does |
-| emit/release *(not written yet)* | one release as instructions, lists of releases, the release function of a type | when a list applies |
+| emit/release | one release as instructions, lists of releases, the release function of a type | when a list applies |
 
 ## 2. The forms of a loan
 
@@ -191,3 +191,54 @@ The loop is up to 1.6 times slower than calls. C# has the same choice: `Dispose`
 - Locals are declared without the instruction to set them to zero. .NET still sets references to zero.
 - A temporary that is used once, right after it was made, stays on the stack of IL and gets no local. `nesting` of the compiler says which ones. **Reason:** the native compiler optimizes at most 1,024 locals of one method.
 - The stack is empty at the beginning of a region and at a wait. `nesting` guarantees the second. For the first, `emit/frame` stores open values into locals before a region starts.
+
+## 8. Reading the plan in slice 2
+
+`emit/cases.ts` indexes the exits of one `Facts` by scope and edge once.
+Use `facts.scopes.at(scope)` and its run in `facts.pool` to read
+`facts.exits`. The operation id and edge way together identify the edge.
+The same edge can leave several scopes. Retain scope identity. A present
+exit with an empty release list still leaves the scope.
+
+`emit/flags.ts` assigns a local to each needed flag. On each entry to
+`Scope.mark`, including each loop iteration and the root on entry, load
+that scope's `Flag.start` values. Index `set` and `clear` by edge. Preserve
+the pre-operation value of every flag named in `FlagChange.unless` until
+the changes have been applied. For example, if A was set and the same
+edge clears A and sets B unless A, B stays as it was. Running the clear
+first and reading the new A would set B incorrectly. Apply each change
+only on its own edge, including the chosen yes or no edge. Do not move
+a change for a successful call ahead of the call.
+
+`emit/release.ts` consumes `ReleaseListId | null`. A null id ends the
+current list. Follow the chosen branch of `Either` to its end, then the
+original row's `rest`. With `Either(flag, [B, A], [A, B])` followed by C,
+the two traces must be BAC and ABC. Emit common tails once per cleanup
+context. For `Release`, observe `when` and use the supplied place and
+closed type. A taken conditional exit release consumes its ownership
+flag even when the hook fails. Only a proven plain storage release may
+lose its call under the GC. Preserve the control effects of that step.
+Use the program's cleanup rows to order the hook and its parts.
+
+`emit/body.ts` and `emit/transfer.ts` pass the exact edge to these
+owners. Distinguish ordinary completion, failure of an operation, an
+explicit exit, and failure during release. Keep separate points for
+`closed` and `ended` when sequence support arrives. Process exits inside
+out, crossing each intervening finalizer in place. Never run a list
+again while propagating its own failure.
+
+| Point where cleanup fails | State seen by the next enclosing cleanup |
+| --- | --- |
+| End of a scope | That scope has already gone |
+| Explicit exit | All scopes left by that exit have gone. The root can still release an abandoned return value |
+| Replacement write | The new value has been installed, including its flag |
+
+The source of the replacement list is `facts.operations.at(id).previous`.
+Compute the replacement and the destination's projections once, in program
+order. Do the old cleanup, then install the new value even on failure as in
+§5. Continue through the remaining list on every failure. Propagate the
+last failure. Test an initial error followed by two failing releases, a
+conditional move on alternate loop iterations, a failed replacement
+followed by a second write, both orders of acquisition and the shared
+tail. The tests must compare the complete trace including the result and
+the owner released at the outer edge.

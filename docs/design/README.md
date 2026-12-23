@@ -21,7 +21,7 @@ The specification and the design of the compiler are in the repository `tsonic`,
 
 ## Coverage of the language PR
 
-Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47e7b. **Measured** means that the form was tried natively on .NET 11 with C# or IL by hand. Nothing here is built. A name such as A6 or M7 in the last column is an entry of [part 8](08-shared-compiler.md); "-" means that nothing is open.
+Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 329e47e7b. **Measured** means that the form was tried natively on .NET 11 with C# or IL by hand. These measurements describe prototypes. See the [file inventory](HLD.md) and the [execution checks](07-tests-and-work.md) for implementation status. A name such as A6 or M7 in the last column is an entry of [part 8](08-shared-compiler.md); "-" means that nothing is open.
 
 ### Loops, sequences, tasks
 

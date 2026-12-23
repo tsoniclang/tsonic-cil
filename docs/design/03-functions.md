@@ -6,16 +6,16 @@
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| layout/result *(not written yet)* | whether a result is a value or goes to an address | |
+| layout/result | whether a result is a value or goes to an address | |
 | layout/environment *(not written yet)* | whether the captures of a function are in the frame or in an object | |
 | layout/code *(not written yet)* | the classes with the code of function types and interfaces | |
-| emit/call *(not written yet)* | calls, inputs, results | calls of libraries |
+| emit/call | calls, inputs, results | calls of libraries |
 | emit/closure, emit/view *(not written yet)* | function values, interface values | |
 | emit/code *(not written yet)* | the classes of `layout/code` as definitions | |
-| emit/control *(not written yet)* | `Choose`, `Loop`, `Leave` | releases |
+| emit/control | `Choose`, `Loop`, `Leave` | releases |
 | emit/protect *(not written yet)* | `Protect` | |
-| emit/fault *(not written yet)* | what an operation does when it fails | |
-| emit/number *(not written yet)* | arithmetic, comparison, conversion | |
+| emit/fault | what an operation does when it fails | |
+| emit/number | arithmetic, comparison, conversion | |
 
 ## 2. Generics
 
@@ -214,3 +214,83 @@ The culture of the computer has no influence. The project is built with `Invaria
 | C# iterator with `foreach` and `break` | 48.5 ns, 40 bytes |
 
 - `await` and `yield` inside a loop over a lent source are refused by the language (SUSPEND03). So no count, address or place of such a loop ever has to be saved. A loop over a sequence can wait, and then the sequence lives in the object of the body.
+
+## 11. Slice 2 implementation order
+
+The following work starts from the existing method writer. Use the closed
+operations and the verified facts from the same body. Keep ordinary code
+outside protected regions on its existing path.
+
+### Error values and throw
+
+* `src/runtime/catalog.ts` owns the imported reference type
+  `Tsonic.Runtime.Fault` in the existing runtime assembly. Publish
+  `typeFault: ImportedType`, `newFault(tree: mut<Tree>): Id<ImportedMethod>`
+  and `faultText(tree: mut<Tree>): Id<ImportedMethod>`. Both methods have
+  `Signature.instance` set. The constructor is `.ctor(string): void`.
+  The accessor is `get_Message(): string` with zero explicit parameters.
+  It returns the stored text of the sealed class in `runtime/Fault.cs`.
+* `layout/shape.ts` recognizes the standard library Error identity. Represent
+  it by a distinct `FaultShape` in the existing choice. `OutputTypes.of`
+  uses the imported reference above. `layout/size.ts` counts one managed
+  word. A user class named Error retains its own layout.
+* `emit/call.ts` handles `BuiltInTarget` for `builtError` and
+  `builtErrorText` before requesting a user or external signature. Each
+  has one input and produces one value. Load the text once and issue
+  `newobj` for the first. Load the receiver once and call the accessor for
+  the second. If the slot holds a loan, load the object through the address
+  as in `hand`. The instance receiver stays outside the signature's input
+  list. Discarding either result must consume the stack value exactly once
+  without asking for a user signature. Preserve the refusal for every other
+  unimplemented operation.
+* `emit/control.ts` loads the `Taken` of `ThrowExit.error` and emits
+  `ilThrow`. Rethrowing a caught error preserves the same object. Check
+  literal and computed texts, a borrowed receiver, a discarded read,
+  rethrow, a user class with the same spelling and a caught division error.
+  A native exception requiring conversion still needs the filter in §7.
+
+### Protected blocks and exits
+
+`emit/body.ts` retains the recursive traversal. Add
+`Writer.protect(this: mut<Writer>, id: OperationId, operation: Protect): void`.
+`emit/protect.ts` owns assembling an IL region from already emitted
+instruction groups. It never calls the writer. `emit/control.ts` owns the
+choice of transfer for a resolved target. `emit/frame.ts` tracks active
+regions and the nesting level at which a loop target was defined.
+
+1. Settle held expressions belonging to the incoming path before starting
+   a region. Keep branch-local pending ranges separate. The evaluation
+   stack must be empty at each protected entry and every `leave`. The
+   catch entry alone has an exception on it. Store it immediately in the
+   home of `Handler.error`. Leave to the user's handler outside its own
+   catch, within any enclosing finalization. A throw there cannot reenter
+   that catch. A normal path skips the handler.
+2. Use a branch within one protected extent and `leave` when crossing
+   outward. Target the exact loop's step for continue and its end for
+   break. Do not branch into a region. Route a return crossing a region
+   to a method epilogue with a stable local for the result. Ordinary
+   returns stay direct. Emit neither a return nor an outgoing jump inside
+   a native finally.
+3. For a finalizer that only completes or throws, use a real finally,
+   ending the completing path with `endfinally`. If a finalizer can
+   replace an exit or suspend, use the continuation rows of
+   `facts.operations.at(id).continuations`. Save the incoming edge and
+   its value before leaving the inner region. Store a pending error in
+   `Finalizer.pending`. Run the finalizer once as ordinary code. Dispatch
+   the saved exit only on fallthrough. A new exit uses its own verified
+   releases, including any abandoned pending owner. Each nested finalizer
+   retains its own continuation. Reject unsupported suspensions until
+   slice 5.
+4. In `emit/source.ts` replace the highest-slot selection in `last()` with
+   `directResult(): SlotId | null`. Only map a proven fresh result slot to
+   the caller's hidden address. Require `isResult`, a unique destination,
+   and no path that exposes a partial value or replaces the return.
+   A single static write inside a loop can run many times. When the proof
+   is unavailable, keep a local and copy to the caller only at successful
+   method exit. Never redirect a construction over a live old value.
+
+Exercise both branches of a large struct result, a throwing finally,
+a replacement return, a loop carrying an owner, break and continue across
+two regions, and a caught failure followed by a failure in the handler.
+Verify traces and stack joins. Keep every previously working method and
+its result. A compiler build alone would miss a broken return path.

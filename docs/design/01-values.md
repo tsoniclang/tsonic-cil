@@ -8,8 +8,8 @@
 
 | File in `src/layout` | Owns | Excludes |
 | --- | --- | --- |
-| size *(not written yet)* | bytes and alignment of a type, and at which offsets it has references | the choice of a form |
-| shape *(not written yet)* | the .NET type of every closed type. The only file that maps a type. | how it is lent |
+| size | bytes and alignment of a type, and at which offsets it has references | the choice of a form |
+| shape | the .NET type of every closed type. The only file that maps a type. | how it is lent |
 | array *(not written yet)* | whether a fixed array stands in place | |
 | absence *(not written yet)* | the form of `T \| null` | unions with more arms |
 | union *(not written yet)* | the number of each arm, and which arms share bytes | tests as code |
@@ -189,3 +189,48 @@ Copying the bits needs two things: the compiler has a `Copy` here, and `layout` 
 - **Why not a static constructor of each module**, as C# makes for a `static readonly` field: the native compiler computes it at build time only for numbers, arrays of numbers, single texts and objects of numbers. For a list, an array of texts or a value with a text the constructor stays, and every use asks whether it has run: 1.52 ns for a read, 1.08 ns for a field that was filled before.
 - The value of `comptime(…)` in a body is a constant like these. A static parameter is a number, a truth value or a text in the closed instance, written where it is used. Nothing of either is left in the output.
 - A constant that is lent for reading is lent as it stands. Nobody can change it.
+
+## 10. Layout checks before emission in slice 2
+
+The first layout job precedes both unions and fixed arrays. Use a closed
+type id as the key. Include every reachable use, even a local whose type
+never crosses a function boundary. An unrelated open template has no
+storage to measure.
+
+1. `layout/shape.ts` caches whether a type has an unsupported component and
+   whether it carries a loan. Traverse dependencies with explicit work
+   records, marking the nodes being visited and those already finished.
+   Reference storage ends an inline-size dependency. Reuse each answer
+   for every path to the same type. Treat a required but unavailable
+   shape as unsupported before accessing its size.
+2. `layout/size.ts` calculates aligned size per closed type. Check
+   multiplication before forming a product and addition before padding or
+   advancing a field. Track an over-limit result separately from any
+   valid size. No wraparound or sentinel encoded by adding one to an
+   unchecked size. Account for the maximum loan forms of §3. Apply the
+   array promotions monotonically and recompute affected parents. Verify
+   final sizes and reference positions after placement.
+3. `selection/diagnostic.ts` owns the `CIL01` code. Before constructing
+   the output tree, `project/emission.ts` asks the layout for the first
+   invalid reachable representation. Return a diagnostic with its source
+   site and no project. A proven backend invariant violation stops the
+   build separately. Test a one-byte leaf and sixteen levels of pairs of
+   the previous type, including a local-only use. A 65,536-byte value
+   remaining after promotion is refused. A repeated subgraph must cost
+   time proportional to its nodes and edges in each pass.
+4. `layout/absence.ts` supplies one presence test for each optional shape
+   using the proof in §6. `layout/union.ts` assigns the arm numbers and
+   checks the reference map before sharing storage. `emit/union.ts` uses
+   those same answers for construction, widening, testing and extraction.
+   Write the payload before publishing the arm. Read or release only the
+   active payload. Test a zero integer, a live empty collection, a default
+   library struct, a nested optional field, widening and two large arms
+   containing references at different offsets.
+5. `layout/array.ts` owns the inline or block decision. `emit/array.ts`
+   evaluates the base and index once, performs the checked bounds operation
+   before access and preserves the address used for a loan. Construction
+   failure releases only initialized elements in the verified order.
+   Check 4,096 and 4,097 bytes before class promotion, nested arrays,
+   indexing at length, side effects in an index and a failed construction
+   with an observable cleanup. Check a class above the promotion threshold
+   from §3 in both a field and a standalone use of the same array type.
