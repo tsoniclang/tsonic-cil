@@ -166,3 +166,18 @@ unused position must be skipped when deciding the width. Preserve the
 packing, table order, reserved positions and boundary tests. Only the
 bytes in the file use the ECMA tag encoding. A new compiler choice or an
 exemption from the shared rule on discriminants would be inappropriate.
+
+## Checked layout cases
+
+In `test/layout.test.mjs`, use the same shared compiler and the same
+`emitCil` entry as the case runner. Build source text by field count so
+the fixture remains small. The first class stores one `uint8`. Each next
+one stores two values of the preceding class. Give each class a constructor
+taking ownership of each nested input and moving it into its field.
+A single class with one of each level from 0 through 15 has 65,535 bytes.
+An input of that type is valid. With level 16 as an input the result must
+be `CIL01`, a source site and no project. Repeat at level 33 or greater
+to cross the limit of the old unsigned size calculation. No wall clock
+threshold is required. Keep the case with an unused declaration valid.
+Cover the same limit in a local slot and in a field with alignment padding.
+Assert acceptance by the frontend before inspecting the backend result.

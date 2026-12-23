@@ -180,8 +180,10 @@ The native compiler does not keep a value in registers if its fields overlap. So
 | union or optional value | dispatch on the active arm or presence using the layout from sections 6 and 7 |
 
 A small value can still own a counted handle. Size alone never authorizes a
-bitwise copy. Use the shared compiler's explicit-copy capability for each
-closed arm ([part 8](08-shared-compiler.md), M12). Layout then determines
+bitwise copy. Use `program.copies(arm)` on each closed member of a
+used union ([part 8](08-shared-compiler.md), M12). The compiler also
+interns types from abandoned attempts. An aggregate with no published
+layout cannot be queried. For a permitted arm, layout determines
 whether that operation needs just the value, a retain or a helper. An
 ordinary move of a list, map or block transfers its ownership.
 
@@ -270,3 +272,43 @@ storage to measure.
    indexing at length, side effects in an index and a failed construction
    with an observable cleanup. Check a class above the promotion threshold
    from §3 in both a field and a standalone use of the same array type.
+
+### Measurement for the existing scalar and class forms
+
+The first checked pass covers only representations already available to
+the emitter. A loan field in the current IL is a managed byref of eight
+bytes. Measure that physical size for calling conventions. The upper
+bounds in section 3 guide array promotion once there is an array form. They
+never replace an actual argument size. Keep unknown forms on the existing
+unsupported path.
+
+* Build two reverse graphs in addition to the marks for shape selection.
+  One edge per owned inline field lets a child wake each parent when
+  ready. Keep an outstanding count for each such parent. Start with
+  primitives, objects and classes without inline children. A field may
+  occur twice with the same type, so count and discharge both edges.
+  Each ready node computes its layout once, with no recursive calls.
+  Leftover dependencies among known values are an invariant failure.
+* Align each field before adding it and round the final size to the
+  largest alignment. Use at least one byte for an empty value. A nullary
+  result may take zero bytes. Track readiness and overflow separately.
+  Check each increment against the space left below 65,536 bytes. Once
+  over the limit, skip further arithmetic and propagate failure. An object
+  reference and a managed byref take one word, independent of the size of
+  the referent. A second graph propagates invalid definitions through
+  every field of each supported class, including reference and loan edges.
+  This protects a valid small outer representation that would need a
+  rejected inner type. Use the worklist in section 10 for both passes.
+* Keep `Sizes.of(type: TypeId): uint32` for valid physical sizes and add
+  `Sizes.invalid(type: TypeId): boolean` for the propagated answer.
+  In `selection/diagnostic.ts` use
+  `sizeDiagnostic(program: Program, sizes: Sizes): CilDiagnostic | null`.
+  Check instances then closures in row order, their signature inputs,
+  result and body slots, then external signatures and module constants.
+  A named slot gives its origin. For another slot or a signature use the
+  declaration origin. Constants give their own origin. Report the first
+  affected use through `siteOf` with code `CIL01` and no output. A type
+  encountered only while interning or checking a bound is no such use.
+* In `project/emission.ts` resolve links first. Construct one layout,
+  check it and move it into `Link` on success. Never build a tree to find
+  out whether the layout fits.

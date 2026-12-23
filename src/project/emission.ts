@@ -6,7 +6,7 @@ import { emitTree } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printAssembly, type PrintedAssembly } from "../printer/image.js";
 import { Names } from "../printer/names.js";
-import { CilDiagnostic } from "../selection/diagnostic.js";
+import { CilDiagnostic, sizeDiagnostic } from "../selection/diagnostic.js";
 import { selectLinks } from "../selection/links.js";
 import type { CilOptions } from "../selection/options.js";
 import { Tree } from "../tree/tree.js";
@@ -42,7 +42,10 @@ export class CilEmission {
 export function emitProject(program: Program, options: CilOptions): CilEmission {
     const links = selectLinks(program, options);
     if (is<CilDiagnostic>(links)) return new CilEmission(null, links);
-    let link = new Link(program, options, links, new Layout(program), new Tree(options.name));
+    let layout = new Layout(program);
+    const diagnostic = sizeDiagnostic(program, layout.sizes);
+    if (diagnostic !== null) return new CilEmission(null, diagnostic);
+    let link = new Link(program, options, links, move(layout), new Tree(options.name));
     emitTree(link, program);
     const main = program.main;
     if (main !== null) addStart(link, main);

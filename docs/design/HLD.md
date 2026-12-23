@@ -244,6 +244,7 @@ The complete list. `test/structure` compares it with the disk in both directions
       main.ts                    gives the shared command line its target *(not written yet)*
     test/                        see part 7
       cases.test.mjs             named shared programs and runtime results
+      layout.test.mjs            checked sizes, padding and rejected use sites
       pending.txt                reviewed names of cases awaiting a later slice
       printer.test.mjs           IL and metadata checks
       structure.test.mjs         dependency, size and inventory checks

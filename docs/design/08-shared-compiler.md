@@ -11,6 +11,7 @@ Compared with `tsonic` at commit 329e47e7b. What was accepted after it on 2026-1
 | | Request | Stands in |
 | --- | --- | --- |
 | A1 | Tasks and both sequence types stay on their starting thread. See [the owner loop](04-tasks-and-threads.md). | Part 9 section 6, frontend `3be97f557`. The native implementation is pending. |
+| M12 | Explicit copy available for an individual closed type | Part 0 section 7 at `b7fd776ba`. Use `program.copies(type)` on each arm of a used layout. The current native pin predates this answer. |
 | A2 | an omitted overload with an input that nothing fits: the type `never` | part 11, "Descriptions", under kinds |
 | A3 | functions with `ref` and `Span`; unsafe functions with plain numbers | part 14, section 6, guarantees of .NET |
 | A4 | the caller chooses what an instance of a library is | part 11, "Identity" |
@@ -44,7 +45,6 @@ Part 0, section 7 answers three more questions that this backend uses: who made 
 | --- | --- | --- | --- |
 | M7 | `for…of` over a class of a library whose index gives a **value** | part 14, section 7; part 15, section 1 | `at` of `Indexed` gives a loan, and the indexer of .NET gives none. The value has to stand in a slot of the round. 23 classes of .NET have an index. |
 | M9 | two things for the shared cases | part 12 | the external functions with which a program prints, the same in every backend; and output files with bytes, because the result here is an assembly and not a text |
-| M12 | Explicit copy available for an individual closed type | Agreed, publication pending | Use the public query backed by `Layouts.expand` and `supportsCopy` with `explicitCopy`. `Copy` can name the whole union after narrowing. Implicit-copy and release duties alone cannot distinguish explicit-only copies from move-only values. Never derive a replacement locally. |
 
 ## 3. Open: decisions of Jeswin
 

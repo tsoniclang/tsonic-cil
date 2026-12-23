@@ -1,3 +1,4 @@
+import { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ClassLayout, Field } from "@core/layout";
@@ -71,33 +72,10 @@ function fieldAt(program: Program, layout: ClassLayout, position: uint32): Field
     return program.rows.fields.at(program.rows.pool.at(layout.fields, position));
 }
 
-// Whether a value of the type has a loan in it. A class with values of its own type has them behind an object.
-function holdsLoan(program: Program, type: TypeId): boolean {
-    const layout = program.rows.classLayout(type);
-    if (layout === null || layout.form.reference) return false;
-    for (let position: uint32 = 0; position < layout.fields.count; position += 1) {
-        const field = fieldAt(program, layout, position);
-        if (!field.content.owned() || holdsLoan(program, field.type)) return true;
-    }
-    return false;
-}
-
-// Whether a field of the class has a type that is not written yet.
-function hasLater(program: Program, layout: ClassLayout): boolean {
-    for (let position: uint32 = 0; position < layout.fields.count; position += 1) {
-        const type = fieldAt(program, layout, position).type;
-        const inner = program.rows.classLayout(type);
-        if (inner !== null && inner.form.reference) continue;
-        if (is<LaterShape>(shapeOf(program, type))) return true;
-    }
-    return false;
-}
-
 function classShape(program: Program, type: TypeId): Shape {
     const layout = program.rows.classLayout(type);
-    if (layout === null || layout.form.category !== null || hasLater(program, layout)) return new LaterShape();
-    if (layout.form.reference) return new ClassShape(layout, formObject);
-    return new ClassShape(layout, holdsLoan(program, type) ? formStackValue : formValue);
+    if (layout === null || layout.form.category !== null || layout.form.external !== null) return new LaterShape();
+    return new ClassShape(layout, layout.form.reference ? formObject : formValue);
 }
 
 function shapeOf(program: Program, type: TypeId): Shape {
@@ -109,15 +87,55 @@ function shapeOf(program: Program, type: TypeId): Shape {
     return is<ClassType>(shape) ? classShape(program, type) : new LaterShape();
 }
 
+function isReference(program: Program, type: TypeId): boolean {
+    const layout = program.rows.classLayout(type);
+    return layout !== null && layout.form.reference;
+}
+
 // The form of each type of a program.
 export class Shapes {
     private rows: List<Shape>;
 
     constructor(program: Program) {
-        this.rows = createList<Shape>();
         const count = program.types.count();
+        let unavailable = zeros(count);
+        let loans = zeros(count);
+        let allFields = new Graph(count);
+        let inlineFields = new Graph(count);
+        let base = createList<Shape>();
         for (let position: uint32 = 0; position < count; position += 1) {
-            appendRow(this.rows, shapeOf(program, new Id<TypeRow>(position)));
+            const shape = shapeOf(program, new Id<TypeRow>(position));
+            appendRow(base, shape);
+            if (is<LaterShape>(shape)) unavailable.replace(position, 1);
+        }
+        // Edges go from a field type to the classes that contain it in their fields.
+        for (let position: uint32 = 0; position < program.rows.classes.count(); position += 1) {
+            const layout = program.rows.classes.at(new Id<ClassLayout>(position));
+            const owner = layout.type.position;
+            const value = !layout.form.reference;
+            for (let fieldPosition: uint32 = 0; fieldPosition < layout.fields.count; fieldPosition += 1) {
+                const field = fieldAt(program, layout, fieldPosition);
+                allFields.connect(field.type.position, owner);
+                if (!field.content.owned()) {
+                    loans.replace(owner, 1);
+                } else if (value && !isReference(program, field.type)) {
+                    // A reference has its own object, so its loans stay out of the outer value.
+                    inlineFields.connect(field.type.position, owner);
+                }
+            }
+        }
+        allFields.spread(unavailable);
+        inlineFields.spread(loans);
+        this.rows = createList<Shape>();
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const baseShape = rowAt(base, position);
+            if (unavailable.at(position) !== 0) {
+                appendRow<Shape>(this.rows, new LaterShape());
+            } else if (is<ClassShape>(baseShape) && !baseShape.shared() && loans.at(position) !== 0) {
+                appendRow<Shape>(this.rows, new ClassShape(baseShape.layout, formStackValue));
+            } else {
+                appendRow(this.rows, baseShape);
+            }
         }
     }
 
