@@ -24,11 +24,11 @@
 | `string` | `string` | the same | the same |
 | `Position` | value with a `string` and an `int` | an `int` beside the text | the same for a walk through a text |
 | class | a value type with the fields in their order | `struct`, or a `class` | a returned value of 24 bytes takes 1.1 ns, an object 4.2 ns and 40 bytes |
-| class with a loan | a `ref struct`, see [part 2](02-loans-and-releases.md) | the same, where C# allows it | the same |
+| class with a loan | a `ref struct`, or an ordinary value type if it is stored in an object ([part 2](02-loans-and-releases.md), section 4) | the same, where C# allows it | the same |
 | `@reference` class | a sealed class | the same | the same |
 | `T[N]` | in place, or a block, section 3 | `new T[N]` | less, section 3 |
 | `T[]` | a value with a `T[]` and a count, section 4 | `List<T>` | one object less |
-| `Slice<T>` | `ReadOnlySpan<T>`, or `Span<T>` for changing | the same | the same |
+| `Slice<T>` | `ReadOnlySpan<T>`, or `Span<T>` for changing. Stored in an object: owner, offset and length. | the same, and `Memory<T>` | the same |
 | `Map`, `Set` | a value with two blocks, section 5 | `Dictionary`, `HashSet` | section 5 |
 | `T \| null` | section 6 | `T?` | the same |
 | union | section 7 | a class for each arm, or a `struct` with a tag | no object |
@@ -40,9 +40,11 @@
 | `Error` | the exception class of the runtime | `Exception` | the same |
 | `Unknown` | a value with one `object` | `object` | the same |
 | a handle of a library | the object | the same | the same |
-| a plain value of a library | its .NET type | the same | the same |
+| an opaque value of a library | its .NET type, with everything that is in it | the same | the same |
 
-**Slices.** `mut<Slice<T>>` is the `Span<T>` itself and not a reference to one, because no other slice can be put in its place. `slice(start, end)` checks once and makes a new span. `split(at)` gives two spans as two results of one operation.
+**Slices.** `mut<Slice<T>>` is the `Span<T>` itself and not a reference to one, because no other slice can be put in its place. `slice(start, end)` checks once and makes a new one. `split(at)` gives two as two results of one operation. All of this holds for both forms of a slice.
+
+**An opaque value of a library** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. So it is not the same as a class of the program without fields, also as an element, in a union and as a type argument. Its size is not known if the assembly is only a reference assembly, because these do not list the private fields completely. Then it is lent by reference, returned at an address, and counts as 64 bytes for the limit of section 3.
 
 **Names of fields** are the written names. A type of the program is public in its assembly, so that a debugger shows it.
 
@@ -65,10 +67,12 @@ In place, the type is a value with `InlineArray`. Up to 4 elements it is a value
 
 - This holds only if a result is written directly to its destination ([part 3](03-functions.md), section 3). With the way in which .NET returns a value, the array is copied once more and is slower than the heap.
 - **Why there is a limit.** A move of 4 KB takes 43 ns and one of 16 KB 190 ns. A thread of the pool has a stack of 1.5 MB. And .NET refuses a value type of 64 KB or more as an element of an array (`TypeLoadException`).
-- A class that is larger than 32 KB with this rule has its arrays over 64 bytes as blocks. If it still has 64 KB or more, the program is refused (CIL01).
-- An array of elements with a loan is always in place, because a block cannot hold them.
+- **The size** is computed from the inner type to the outer one, and every loan counts with its stored size: 16 bytes, 24 for a slice. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
+- An inner array that is a block counts as one reference in the outer one. An array type is in place or a block in the whole program.
+- A class that is larger than 32 KB with this rule: its array types over 64 bytes become blocks, everywhere in the program. This is repeated until no class is larger. Marks are only added, and sizes only shrink. If a class still has 64 KB or more, the program is refused (CIL01).
+- **Elements with a loan** can be in both forms. In place they can be a `ref struct`. In a block they are stored values ([part 2](02-loans-and-releases.md), section 4).
 - `new uint8[4096]()` is set to zero once, by the instruction for the whole value or by the allocation.
-- An array of arrays is one value, or one block with the inner arrays in it. `int32[2][3]` is 6 numbers in a row.
+- `int32[2][3]` is 6 numbers in a row. An outer array that is a block contains the inner arrays that are in place.
 - A block is copied by a new block, and moved as a pointer.
 
 **Access.** The compiler has checked the index already. The element is read through the address of the first one without a second check of .NET. Sum over a large list: 0.22 ns for each element without a check, 0.42 ns with one, 0.44 ns with `List<int>`.
@@ -115,7 +119,7 @@ The entries stand in the order in which they were added. `heads` finds the first
 - `OrderedDictionary` of .NET keeps the order, but `Remove` moves all later entries.
 - **Hash of a text.** Two multiplications for each 16 bytes, with a number that is chosen when the program starts, so that nobody can prepare texts with the same hash. The order of a map does not depend on it.
 - **Hash and equality** are a type parameter of the runtime type, a value type without fields. So the call is known and inlined.
-- The place of a value is a reference to the entry. It stays valid as long as the loan lives, because nothing in the map can change meanwhile.
+- The place of a value is a reference into the block of entries, or this block and a distance. It stays valid as long as the loan lives, because nothing in the map can change meanwhile.
 
 ## 6. Absence
 
@@ -125,7 +129,7 @@ The entries stand in the order in which they were added. `heads` finds the first
 | list, map, function value, interface value, `Position` | the same type. Nothing is there if its first reference is null. |
 | a class whose first field with a reference is never null | the same type, with this field as the sign |
 | number, boolean, every other value | `Nullable<T>` of .NET |
-| a type with a loan | a `ref struct` with a boolean and the value, because `Nullable` cannot hold it |
+| a type that is a `ref struct` | a `ref struct` with a boolean and the value, because `Nullable` cannot hold it. If the type is stored, it is an ordinary value and has `Nullable<T>`. |
 
 - **`Nullable<T>` and not a type of our own:** for `int32 \| null` it takes 0.51 ns where a value with the same two fields takes 1.4 to 1.7 ns, because the native compiler knows it. It is also what libraries use.
 - A loan of the value inside is a reference to its field.
@@ -152,20 +156,20 @@ The native compiler does not keep a value in registers if its fields overlap. So
 - If all arms are texts, handles, lists or objects of `@reference` classes, the union still has a number. A test of the .NET type would be slower and would not tell two arms with the same .NET type apart.
 - A loan of an arm is a reference to its bytes.
 - `Unknown` as an arm is one `object` with its own number. A text inside of it is not the arm `string`.
-- A union that contains a type with a loan is a `ref struct`, with one field for each arm.
+- A union with an arm that is a `ref struct` is one too, and has one field for each arm. If the union is stored, all its arms are, and it is an ordinary value type: a stored loan is an object and a number, so arms with loans can share bytes by the rule above.
 - `Widen` between two unions copies the number and the bytes of the arms that both have.
 
 ## 8. Copies
 
 | Type | Copy |
 | --- | --- |
-| number, text, handle, function without captures | the bits |
-| class whose fields are all of these | the bits |
+| number, text, handle, opaque value of a library, function without captures | the bits |
+| class whose fields are all of these, if the compiler allows the copy | the bits |
 | class with a list, a map, a block or a `Shared` | the function `copy` of this type, made by `emit/helper` |
 | list, map, block | a new block with copies of the elements |
 | `Shared` | the same object, one owner more |
 
-A `Copy` of a class of up to 4 KB copies its bytes. A C# program with a `struct` does the same.
+Copying the bits needs two things: the compiler has a `Copy` here, and `layout` has shown that the form of the type has nothing that needs more. Neither follows from the other. A `Copy` of a class of up to 4 KB copies its bytes. A C# program with a `struct` does the same.
 
 ## 9. Constants
 

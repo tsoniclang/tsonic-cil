@@ -37,7 +37,7 @@
 
 A function is a static method. The receiver is the first input. The order of the inputs is that of the language.
 
-**Inputs** have the forms of [part 2](02-loans-and-releases.md), section 2. An owned input is a value up to 16 bytes, and above that a reference to a slot that the caller gives up. The caller does not use the slot again, so no copy is needed.
+**Inputs** have the forms of [part 2](02-loans-and-releases.md), section 2. A small input that is lent for reading is a value only if no result and no stored loan needs its address. An owned input is a value up to 16 bytes, and above that a reference to a slot that the caller gives up. The caller does not use the slot again, so no copy is needed.
 
 **Results.** Up to 16 bytes, a result is returned in registers. A larger one is written through an address, the last input. The place `result` of the body is that address, so an object or an array is built directly at its destination.
 
@@ -75,13 +75,13 @@ A function is a static method. The receiver is the first input. The order of the
 
 **Captures in the frame.** The captures are a value in the frame of the function that makes the arrow, and the function value has a reference to it. Nothing is allocated. This is right if
 
-1. the function value is only called, or passed to an input that is lent, and
-2. it is not replaced through that input, and
-3. its slot is written once each time its scope runs.
+1. neither the function value nor a copy or a part of it can exist after this call has ended. The compiler answers this for each arrow ([part 8](08-shared-compiler.md), B1): it is not returned, not put into an object, not kept by the function that gets it, and not given to a task that still runs; and
+2. it is not replaced through an input for change, and its slot is written once each time its scope runs; and
+3. its slot has no cell and no stored loan (rule R5 of part 2).
 
 So `each(items, (x) => { total += x; })` allocates nothing, although the input is `mut<(x: int32) => void>`: `each` calls it and does not replace it.
 
-**Captures in an object.** Every other arrow. The object is one of our own, with the captures as its value. Loans in it are pairs ([part 2](02-loans-and-releases.md), section 3). A function without captures has none.
+**Captures in an object.** Every other arrow. The object is one of our own, with the captures as its value. Loans in it are stored values or stored loans ([part 2](02-loans-and-releases.md), section 4). A function without captures has none.
 
 **Known bodies.** With `ValueTarget.known` the call goes to the method directly.
 
@@ -101,7 +101,7 @@ Each `Delivery` of the compiler gives one sealed class of `Face` and one object.
 | a `class` that implements an interface | the same two loads and one jump. C# searches the table of interfaces of an object, ours is found directly: 3.56 ns and 3.81 ns (2026-12-22). |
 | a `struct` that implements an interface | C# makes an object at each conversion: 7.31 ns, 24 bytes |
 
-A value that is lent as an interface needs no object: `draw(tile)` with `s: Shape` passes the address of `tile`.
+A value that is lent as an interface needs no object: `draw(tile)` with `s: Shape` passes the address of `tile`. So `tile` needs an address, also if it is small. All methods that one call of an interface can reach have the same forms for their inputs and results.
 
 `mut<Shape>` is a reference to a slot of the second form. The compiler guarantees that such a slot exists.
 
@@ -137,6 +137,7 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 
 - **An error of a library** needs no region around the call. A region would cost 2 ns for each call, because it prevents inlining. The exception is turned into a `Fault` by the **filter** of the handler that catches it. .NET runs filters at the moment of the throw, before any `fault` or `finally` region on the way. So the text is read when the error arrives, as part 15, section 5 of the compiler asks. This was tried: a release on the way changed the text of the exception, a filter had the old text and a `catch` the new one.
 - **`error.message`** is the field of the `Fault`. Reading it runs no code of the library and copies nothing. An error of the language has the fixed text of its category.
+- Half of a surrogate pair in the text becomes the character U+FFFD, so that the first error is not lost.
 - If the library fails while its text is read, the text is the name of the exception class. A filter must not fail, because .NET would then ignore the handler.
 - A `Fault` is made by the filter, one for each library exception that a handler catches. `finally` and releases never see it.
 - `throw error` with a caught error throws the same object again.
@@ -173,7 +174,7 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 | `compare` | the common beginning is skipped with vector instructions, then one unit decides. Units from D800 on are ordered so that the result is that of characters. 5.6 ns, `CompareOrdinal` 3.9 ns, which has another order for characters above FFFF. |
 | `for…of` | one unit, or two for a pair: 0.68 ns for each unit. `EnumerateRunes` of .NET takes 1.94 ns. |
 | `upper`, `lower` | .NET for all characters with a simple mapping. A table of the 100 or so special ones of Unicode, and the rule for `Σ` at the end of a word. .NET leaves `ß`, `ŉ` and `İ` as they are and makes `ασ` from `ΑΣ`. |
-| `trim` | by the property White_Space of Unicode, with a table |
+| `trim` | by the property White_Space of Unicode, with a table. U+0085 is taken off, U+FEFF is not. |
 | `join` | the sizes are added first: 4.6 ns for each part, `StringBuilder` 14.4 ns |
 | `Position` | the text and a number. Two texts are compared as references first, then by length, then by contents. |
 

@@ -17,6 +17,7 @@ They were made with programs in C# and IL that have the planned form, not with o
 | `int32 \| float32`, inlined: own fields, one field of bits, shared bytes | 2.23, 2.20, 7.80 ns | 0 |
 | the same through a call | 3.71, 3.68, 7.70 ns | 0 |
 | two classes of 16 bytes in an array: own fields, shared bytes | 2.90, 2.92 ns | 0 |
+| open a stored slice of 8 and add: stored slice, `Memory<int>`, `Span<int>` | 3.05, 3.92, 2.61 ns | 0 |
 | `Unknown`: ask for a text, then for an `int32` | 1.44 ns | 0 |
 | move of 1 KB, 4 KB, 16 KB | 20, 43, 190 ns | 0 |
 | value type of 64 KB as an element of an array | `TypeLoadException` | |
@@ -95,6 +96,15 @@ With eight bodies called in turn (8.77 ns) the processor cannot predict the jump
 
 Releases (`fault`, `finally`, `catch`): table in [part 2](02-loans-and-releases.md), section 6.
 
+| Release of nodes with a hook, for each node | Calls | Loop with pending work |
+| --- | ---: | ---: |
+| 3 nodes | 2.53 ns | 3.21 ns |
+| tree of 1,048,575 | 3.61 ns | 5.62 ns |
+| chain of 1,000,000 | the program ends, stack full | 3.69 ns |
+| 1,000,000 levels, each with one more child after it | the program ends (not run, the same depth) | 5.77 ns, 16.8 B |
+
+A replacement with the store in a `finally` region: 3.27 ns. Without: 3.69 ns.
+
 | Read of a list that is a constant | Time |
 | --- | ---: |
 | field that a static constructor fills | 1.52 ns |
@@ -147,7 +157,14 @@ The runtime form needs `runtime-async=on` in the project and no preview switch.
 
 | Question | Result |
 | --- | --- |
-| pairs of object and distance while the collector moves objects (20 collections, 1,000 objects) | right |
+| stored loans and stored slices into an array in place, inside a list, a cell, a `@reference` object and an entry of a map, kept in a list and in an arm of a union: 1,000 of them, 20 collections, changed through the loans | right, native and with the JIT |
+| the same with a collection at every allocation (`DOTNET_GCStress=1`, JIT) | right |
+| the same while a second thread collects all the time (native, 3,127,998 collections) | right |
+| empty slices at the start, behind the last element, of an empty block; both halves of a split | right |
+| a slice of a small array that was lent as a copy of its bits | wrong: `2 0` in place of `1 2`. By reference: right. |
+| a replacement whose release fails | the place has the new value, the error goes on, the next replacement releases the new value |
+| the order of a release in a loop against calls: tree, chain, chain with work after each child | the same |
+| `publish` after a library has changed since `tsonic-cil build` | stops with the name of the library. The same source compiled again gives the same assembly and passes. |
 | a project whose compile step copies a finished assembly: build, publish, run, debug lines in the native program | works |
 | a call of a missing method | the native compiler prints a line and builds. The program fails with `MissingMethodException`. |
 | a body that waits twice inside two nested regions and goes on there, natively | right, also with a failure after the second wait: inner `fault`, outer `fault`, handler |
@@ -158,10 +175,14 @@ The runtime form needs `runtime-async=on` in the project and no preview switch.
 | upper case of `ß`, lower case of `ΑΣ`, text of `1e21` and `1e-7` | .NET differs from the language |
 | types of .NET with a name of the language | `System.Index`, `System.Threading.Mutex`, `System.Threading.Tasks.Task` |
 | public types with `IEnumerable<T>` | 121, of which 23 have an index |
+| public methods in modules with the rules for memory safety, and without | 25,417 and 24,057 |
+| public structs that are no `ref struct` | 429: 47 with public fields only; 382 with hidden ones, 190 of them without a reference in a field; 13 with `Dispose` |
 
 ## 12. Not tried yet
 
-- The three forms of loans under `DOTNET_GCStress`.
+- The choice of the forms of loans as an algorithm. Only its results were written by hand.
+- Closing a task that runs on another thread at this moment.
+- The release in a loop with errors in between, and for tasks.
 - An async generator as a whole: time and memory.
 - `for…of` over a set, `split` of a slice, `asNumber` for all pairs of types.
 - Windows, macOS, ARM.

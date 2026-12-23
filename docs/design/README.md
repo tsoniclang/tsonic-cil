@@ -21,7 +21,7 @@ The design of the compiler itself is in the repository `tsonic`, `spec/current`.
 
 ## Coverage of the language PR
 
-Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41aa12. **Measured** means that the form was tried natively on .NET 11 with C# or IL by hand. Nothing here is built. A name such as A8 in the last column is an entry of [part 8](08-shared-compiler.md); "-" means that nothing is open.
+Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41aa12, with the corrections of the review of 2026-12-23. **Measured** means that the form was tried natively on .NET 11 with C# or IL by hand. Nothing here is built. A name such as A8 in the last column is an entry of [part 8](08-shared-compiler.md); "-" means that nothing is open.
 
 ### Loops, sequences, tasks
 
@@ -35,15 +35,16 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41a
 | over `Set` | the same, key only | 1.5, 3.10 | no | - |
 | over `Sequence<T>` | known: state in the frame; else a virtual step | 3.10, 4.3 | yes | - |
 | over a class with `implements Indexed<T>` | `count()` once, `at(i)` as a direct call; an interface value through two words | 3.10 | yes | - |
-| over a class of a library | with an index: `Count` and the indexer; else `GetEnumerator` as a `Sequence` | 6.8 | no | **A8** |
+| over a class of a library with an index | `Count` and the indexer, the value in a slot of the round | 6.8 | no | A8: how a description states it |
+| over any other class of a library | `GetEnumerator` as a `Sequence` | 6.8 | no | **A8**: left out until its protocol is defined |
 | release on `break`, `return`, error | item, then `Close` of the sequence, once: in the plan on normal ways, in `fault` on an error | 3.10, 2.6 | yes, `break` | - |
 | `function*`, `yield`, `yield*` | a body with a state; the inner sequence is a field of the state | 4.3 | yes, without `yield*` | B2 |
-| `async function`, `await` | runs in the frame, an object at the first real wait | 4.2 | yes | **A1**, **A6**, B2 |
+| `async function`, `await` | runs in the frame, an object at the first real wait | 4.2 | yes, both forms of A6 | **A6** (Jeswin); A1 as a proposal; B2 |
 | async methods | the same, the receiver is the first input | 4.3 | as functions | A1 |
 | async arrows | the same, captures are lent; what is needed later is copied into the object of the call | 4.3 | no | A1 |
 | `async function*`, `for await` | step that can wait, no task object; state number | 4.3 | no | A1, A6, B2 |
-| their close | table of states, one ordinary call | 4.3 | going on in regions: yes; closing: no | - |
-| asynchronous functions of a library | the task of .NET registers our object | 4.5 | the change of thread: yes | C3: `protocol` has no values yet |
+| their close | table of states, one ordinary call; nested ones in a loop | 4.3 | going on in regions: yes; closing: no | - |
+| asynchronous functions of a library | the task of .NET registers our object | 4.5 | the change of thread: yes | **C3**: left out until `protocol` exists |
 
 ### Errors
 
@@ -51,18 +52,18 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41a
 | --- | --- | --- | --- | --- |
 | `Error`, `throw`, `try`, `finally` | exception class `Fault`; `catch`, `fault`, `finally` | 3.6, 3.7, 2.6 | yes | - |
 | `error.message` | a field of `Fault`, fixed texts for errors of the language | 3.7 | as a field: not needed | - |
-| exception of a library as an `Error` | a filter at the handler reads the text at the throw | 3.7 | tried, right | **A10** |
+| exception of a library as an `Error` | a filter at the handler reads the text at the throw | 3.7 | tried, right | - |
 
 ### Arrays, text, maps
 
 | Feature | Form in CIL | Section | Measured | Open |
 | --- | --- | --- | --- | --- |
-| `int32[3]` | value with `InlineArray` up to 4 KB, else a block | 1.3 | yes | **A5** |
+| `int32[3]` | value with `InlineArray` up to 4 KB, else a block | 1.3 | yes | - |
 | `int32[2][3]`, `int32[][3]` | nested values; list of values | 1.3, 1.4 | no | - |
 | `int32[]` | block and count, in place at the owner | 1.4 | yes | - |
-| `Slice<T>` | `ReadOnlySpan<T>` | 1.2 | yes | - |
+| `Slice<T>` | `ReadOnlySpan<T>`; stored in an object: owner, offset, length | 1.2, 2.2 to 2.4 | yes, both | - |
 | `mut<Slice<T>>` | `Span<T>` | 1.2 | as for reading | - |
-| `a.split(at)` | two spans | 1.2 | no | B7: the result has no type |
+| `a.split(at)` | two slices, each in the form that it needs | 1.2, 2.3 | tried, right | B7: the result has no type |
 | `Index<N>` | `uint`, no check for the same `N` | 1.2, 1.3 | yes, without a check | - |
 | text: `+`, templates, `join` | sizes first, one text | 3.9 | yes | B4 |
 | text: order, find, trim, upper, lower | .NET with ordinal rules, tables for the exceptions | 3.9 | order: yes | - |
@@ -80,6 +81,7 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41a
 | `Movable`, `Copyable`, `ImplicitlyCopyable` | nothing; `Move` and `Copy` are operations of core | 1.8, 2.5 | yes, moves | - |
 | `Sendable`, `Shareable` | nothing, except for the kind of count of a `Shared` | 4.6 | - | A1 |
 | `Shared`, `Weak` | object with a count: none, plain or atomic | 4.6 | yes | - |
+| releases of values that contain themselves | a loop with pending work | 2.6 | yes | A13 (Jeswin) |
 | `Atomic` | field in place with `Interlocked` | 4.7 | no | - |
 | `Mutex` and its guard | object with `Lock`, test for the same thread first | 4.7 | yes | - |
 
@@ -87,27 +89,28 @@ Every feature of parts 9, 11 and 13 to 18 of the compiler, read at commit 2df41a
 
 | Feature | Form in CIL | Section | Measured | Open |
 | --- | --- | --- | --- | --- |
-| `Unknown` | a value with one `object`, tests of the type | 6.9 | yes, two tests | **A9**: no handle of .NET can become one |
+| `Unknown` | a value with one `object`, tests of the type | 6.9 | yes, two tests | A9: no handle of .NET can become one, by decision |
 | handles | the object | 1.2, 6.4 | not needed | A1, A9 |
-| plain values that cross | a copy of the bits; lists and arrays by element; text with a check for half pairs | 6.4, 6.6 | the check: yes | C5 |
-| functions that cross | a delegate, one object | 6.6 | as in C#: yes | A9 |
-| slices that cross | the span itself | 6.4, 6.5 | - | **A3** |
+| plain values that cross | a copy of the bits; lists and arrays by element; text with a check for half pairs | 6.4, 6.6 | the check: yes | - |
+| `struct` with hidden fields | its .NET type, opaque, nothing claimed about copies and threads | 6.4, 1.2 | counted | **A12** |
+| functions that cross | a delegate, one object | 6.6 | as in C#: yes | A9: careful values, by decision |
+| slices that cross | the span itself, where the module has the rules | 6.4, 6.5 | - | - |
 | `wantedModules`, `spelledMembers` | used by the command, given to the reader in one batch | 6.10 | - | - |
-| `describeModule`, `declareItem`, `declareMember`, `referTo`, `passOn` | rows of the reader | 6.10 | reading: yes | A4 |
-| the `state…` functions | table of facts, table of functions | 6.5, 6.10 | - | A3, A8, A9 |
-| `omitItem`, `omittedInput` | rows with a reason | 6.10 | - | **A2** |
-| ids and links | id from the .NET signature; table checked before anything is written | 6.3, 6.6, 6.10 | the failure without the check: yes | - |
+| `describeModule`, `declareItem`, `declareMember`, `referTo`, `passOn` | rows of the reader | 6.10 | reading: yes | - |
+| the `state…` functions | table of facts, table of functions | 6.5, 6.10 | - | **A11**: `requires` for modules without the rules |
+| `omitItem`, `omittedInput` | rows with a reason | 6.10 | - | - |
+| ids and links | id from the defining assembly and the .NET signature; table checked before anything is written | 6.3, 6.6, 6.10 | the failure without the check: yes | - |
 | suppliers of interfaces, `open`, `provided` | a sealed class made by `emit/bridge` | 6.6 | no | C4 |
-| native C# files, `nameItem` | compiled first, then read as a library | 6.7 | no | **A7** |
+| native C# files, `nameItem` | compiled first, then read as a library; `publish` compares again | 6.7, 5.5 | the comparison: yes | - |
 | files for one target (`x.cil.ts`) | nothing: `Program` has one module | 6.7 | not needed | - |
 | ambient modules | nothing in the output; the reader answers for candidates | 6.10 | - | `"System"`, `"System.Threading"` and `"System.Threading.Tasks"` can never be ambient |
 | `import * as` | nothing | - | not needed | - |
 
-**Findings.** Features that .NET cannot do well as they are specified, or not at all:
+**Findings.** What .NET cannot do well as it is specified, or not at all:
 
-1. A handle across an `await` (A1).
-2. A loop over a library class without an index: no form exists (A8).
-3. A handle of .NET as an `Unknown`, and functions with captured handles or changes for a library (A9).
-4. A description with spans, which is left out today although .NET guarantees it, and functions with addresses as numbers, which are let in although they are unsafe (A3).
-5. A very large `int32[N]` in place (A5).
-6. A C# file that does not fit its declaration cannot be found out with the order of steps of part 13 (A7).
+1. **Most calls of .NET have no proof of memory safety** (A11). `Console.WriteLine`, `List<T>`, `HttpClient`, `Regex` and nearly every package are left out unless the project says that it trusts them. This has to be decided before the reader is built.
+2. **No handle and no `DateTime` can live across an `await`** as long as SEND01 stays (A1).
+3. **Asynchronous functions, enumerators and `IAsyncEnumerable` of .NET** are left out until `protocol` is defined (A8, C3). Functions with a loan as an input, and those whose late result has a `Dispose`, stay out longer.
+4. **Functions that .NET calls** cannot change what they have captured and cannot use a handle, and no handle becomes an `Unknown` (A9, decided). A C# file is the way out.
+5. **A `struct` with hidden fields** has no fitting category (A12).
+6. **An `await` of something that has ended** costs 0.2 ns or about 30 ns, depending on a decision about the language (A6).

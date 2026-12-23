@@ -55,18 +55,20 @@ Each has its reason and its measurement in the part that is named. "Approval" ma
 | D1 | The output is an assembly (`.dll` with `.pdb`), written directly. No IL text and no `ilasm`. | 5 | approval |
 | D2 | Program code has one method for each closed instance. .NET generics are used only for the runtime and for libraries. | 3 | |
 | D3 | A class is a value type. A class with a loan is a `ref struct`, or an ordinary value type if a value of it is stored in an object. | 1, 2 | |
-| D4 | A loan is a managed reference. A loan that is stored in an object is the pair (object, distance). | 2 | |
+| D4 | A loan is a managed reference. A loan that is stored in an object is the object, the distance in it, and a length for a slice. Which one is decided for the whole program, from the place that stores it back to the origin. | 2 | |
 | D5 | A result over 16 bytes is written to an address that the caller gives. | 3 | |
-| D6 | Fixed arrays up to 4 KB stand in place, larger ones are one block. | 1 | approval |
+| D6 | Fixed arrays up to 4 KB stand in place, larger ones are one block. | 1 | accepted |
 | D7 | A list is a block and a count, in place at its owner. A map is one block of entries and one table. | 1 | |
 | D8 | A function value and an interface value are two words: the data and an object with the code. Lent ones allocate nothing. | 3 | |
 | D9 | An error is a .NET exception. The text of a library error is read by a filter, at the throw. | 3 | |
 | D10 | A task runs in the frame of its caller. An object is made at the first wait that is not over yet. .NET's own `async` is not used. | 4 | |
-| D11 | A task stays on the thread that started it. Each thread that runs tasks has its own loop. | 4 | approval, language |
+| D11 | Tasks of the first thread go on in its loop, tasks of other threads in the pool of .NET. What lives across a wait is `Sendable`, as today. | 4 | a rule that binds a task to its thread is proposed to Jeswin |
 | D12 | The runtime is written in C# and shipped as one assembly. NativeAOT leaves out what a program does not use. | 5 | |
 | D13 | Libraries are read from their metadata by a reader written in Tsonic. No library is loaded. | 6 | approval: part 13, section 9 has a reader that uses the metadata library of .NET |
-| D14 | Functions with `ref` and `Span` can be described where the library follows the memory safety rules of .NET 11. | 6 | approval, part 14 |
-| D15 | A native C# file is compiled first, and its assembly is checked like any library. | 6 | approval, part 13 |
+| D14 | A function is described only if its module follows the memory safety rules of .NET 11, or if the project trusts a contract. Then also with `ref` and `Span`. | 6 | accepted; who states the contract is open (A11) |
+| D15 | A native C# file is compiled first, and its assembly is checked like any library. `publish` compares all assemblies again. | 6, 5 | accepted |
+| D16 | A `struct` with hidden fields is an opaque value. Nothing is claimed about its copies or threads. | 6 | |
+| D17 | Releases that the compiler makes need a bounded stack. Types that contain themselves are released in a loop. | 2 | decision of Jeswin for all targets |
 
 ## 5. What is not supported at first
 
@@ -85,6 +87,7 @@ What the backend cannot do ends with a message that has a code `CIL…`, the pla
 | CIL03 | two versions of one assembly are needed. A .NET program can load only one. |
 | CIL04 | a native C# file does not have the declared function (part 6) |
 | CIL05 | the selected platform is not supported |
+| CIL06 | a loan that comes from a library would have to be stored in an object (part 2) |
 
 ## 6. Directory structure
 
@@ -125,8 +128,9 @@ The complete list. `test/structure` compares it with the disk in both directions
         array.ts                 in place or a block
         absence.ts               how a type says that nothing is there
         union.ts                 number of each arm, which arms share bytes
-        lent.ts                  a loan as a value, a reference or a pair
-        stored.ts                loans that are stored in objects, slots that need a cell
+        demand.ts                loans that need an address
+        stored.ts                types and loans that are stored in objects, slots that need a cell
+        lent.ts                  the form of each loan: value, reference or stored
         environment.ts           captures in the frame or in an object
         code.ts                  function types and interfaces as classes with code
         result.ts                result as a value or at an address
@@ -210,7 +214,8 @@ The complete list. `test/structure` compares it with the disk in both directions
       Key.cs                     equality and hash of the types that can be keys
       Shared.cs                  owners that are counted, weak ones
       Mutex.cs
-      Stored.cs                  loans that are stored in objects
+      Stored.cs                  loans that are stored in objects: place, slice, code
+      Pending.cs                 the pending work of a release
       Wait.cs                    a task: state, who waits, result
       Loop.cs                    the loop of a thread
       Items.cs                   sequences

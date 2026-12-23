@@ -12,10 +12,13 @@
 | test/layout | for each kind of type the .NET type, size and offsets; .NET itself loads each type once |
 | test/programs | whole programs with their expected output: the cases of the compiler that all backends share, each run with the JIT and as a native program |
 | test/order | the recorded order of releases for every kind of way out |
-| test/memory | no loan points to a wrong place: programs with loans of all three forms, run while the collector runs after every allocation (`DOTNET_GCStress`), with the JIT |
+| test/loans | for each step of [part 2](02-loans-and-releases.md), section 3: the object and the distance; empty slices at the start and behind the end; both halves of a split; the fixed point with nested arrays, unions, `T \| null`, interface members and recursion, in two orders of the program; a small array whose slice leaves the function |
+| test/memory | no loan points to a wrong place: the same programs with a collection at every allocation (`DOTNET_GCStress=1`, works with the released runtime and the JIT), and native ones while a second thread collects all the time |
+| test/release | a replacement whose release fails; a chain, a tree and a deep tree with work after each child, each with 1,000,000 nodes, compared with the order of the interpreter; each release once |
+| test/tasks | a task that nobody awaits wakes another one; a close while a wake-up is in the queue; a result after the close; a chain of 1,000,000 tasks that end; closing while the task runs on another thread |
 | test/random | random programs, compared with the interpreter of the compiler |
 | test/numbers | all operations near the limits of each width, against the interpreter |
-| test/libraries | a small library in C# with every row of [part 6](06-libraries.md), described, compiled and run |
+| test/libraries | a small library in C# with every row of [part 6](06-libraries.md), described, compiled and run. In it: a `struct` with a private list and one with a number that stands for a thread; a module without the safety rules; attributes with the right short name and the wrong identity; a returned span whose origin is a span by value; a type that is forwarded; two types with one name; an assembly that changes between the two steps |
 | test/runtime | the runtime for itself, in C# |
 | test/cost | section 2 |
 
@@ -39,7 +42,7 @@ A number over its limit is a defect.
 
 ## 3. Slices
 
-Each slice ends with whole programs that run natively and with its tests. Slices 1 to 5 need only what `Program` has today, without parts 13 to 18.
+Each slice ends with whole programs that run natively and with its tests. Slices 1 to 5 need no part of 13 to 18. They need the shared answers of `Program` in [part 8](08-shared-compiler.md), group B, which are built before the slice that uses them.
 
 | | Contents | First program that runs |
 | --- | --- | --- |
@@ -47,9 +50,9 @@ Each slice ends with whole programs that run natively and with its tests. Slices
 | 2 | moves, releases, regions, flags, errors with their text, `try`, unions, absence, fixed arrays, numbers as text | the cases with a recorded order of releases |
 | 3 | interfaces, function values, captures in frames and objects, stored loans, bridges | the samples for type constructors |
 | 4 | `Shared`, `Weak`, `Atomic`, `Mutex`, external functions with their contracts | two threads that count |
-| 5 | bodies that wait, sequences, the loop, tasks of .NET | a server and a client in one program |
+| 5 | bodies that wait, sequences, the loop | two tasks that wake each other |
 | 6 | lists, slices, maps, text, positions, `for…of`, async sequences, `Unknown`. Needs parts 15, 17 and 18 in `Program`. | Tsumo, without files |
-| 7 | the reader, links, native C# files, the command. Needs parts 13 and 14 in the compiler. | a program that reads files with `"System.IO"` |
+| 7 | the reader, links, native C# files, the command; tasks and enumerators of .NET as soon as `protocol` exists. Needs parts 13 and 14 in the compiler. | a program that reads files with `"System.IO"` |
 | 8 | the compiler compiled by itself, `dotnet tool`, the libraries `node:` and `js:` for .NET | the compiler builds itself, and the assembly is the same byte for byte as the one that its JavaScript form builds |
 
 - Slice 7 does not depend on 2 to 6. Its reader can be built beside them.

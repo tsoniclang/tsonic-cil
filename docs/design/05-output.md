@@ -77,10 +77,12 @@ Turns the tree into bytes. It is the only code that knows how an assembly is sto
         <ProjectReference Include="../../app.csproj" />
       </ItemGroup>
       <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+      <Target Name="CheckLibraries" …>     compares each assembly with its digest from the build of Tsonic
       <Target Name="CoreCompile" …>        copies app.dll and app.pdb to where .NET expects them
     </Project>
 
 - This is an ordinary project whose step for a compiler copies a file. It was built, published and run with SDK 11.0.100.
+- **The same libraries in both steps.** `dotnet publish` finds its libraries again and can also compile the C# files of the user again. So `CheckLibraries` computes the digest of each assembly that .NET is about to use (`GetFileHash` of MSBuild) and compares it with the one that the program was checked against. A difference stops the build before the native compiler runs, with the names of the libraries. Tried with a C# library: an unchanged one, and one that was changed and changed back, pass; a changed method body is refused. The version of .NET and the platform are written into the project as well.
 - **The project of the user**, `app.csproj` in the root, is a library with the NuGet packages and the C# files. It is referred to only if it exists. So a program without packages needs only `tsonic.json`.
 - **Settings of the user** for the native program, such as the platform, the size or the instructions of the processor, are in `Directory.Build.props` in the root. MSBuild finds this file by itself for every project below. `tsonic.json` has no field for them (part 13 of the compiler, B3).
 - `global.json` of the user selects the SDK. An SDK before 11 is an error of .NET with its own message.
@@ -106,7 +108,7 @@ A native program that prints one text has 1.3 MB, or 1.2 MB if it is built for s
 | Text, Case, Position | what .NET has with other rules: order by characters, the special cases of upper and lower, trimming, half pairs, UTF-8, positions |
 | List, Map, Set, Key | [part 1](01-values.md), sections 4 and 5 |
 | Shared, Mutex | [part 4](04-tasks-and-threads.md) |
-| Stored | the pair of an object and a distance |
+| Stored, Pending | stored loans; the list of pending work of a release, [part 2](02-loans-and-releases.md) |
 | Wait, Loop, Items, LibraryTask | [part 4](04-tasks-and-threads.md) |
 | Unknown, Copy | [part 6](06-libraries.md) |
 | Start | the first method of a program: makes the loop, calls `main`, prints an uncaught error |
