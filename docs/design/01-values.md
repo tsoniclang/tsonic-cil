@@ -185,7 +185,7 @@ Copying the bits needs two things: the compiler has a `Copy` here, and `layout` 
 
 - A number, a truth value and a text are written where they are used.
 - A constant array of numbers is data in the assembly. A read of it takes the address of the data and copies nothing.
-- Every other constant is a static field of its module. `Start` fills those that the program reaches, before `main`, in the order that the compiler gives. Their values are known, so no code of the program runs.
-- **Why not a static constructor**, as C# makes for a `static readonly` field: the native compiler computes it at build time only for numbers, arrays of numbers, single texts and objects of numbers. For a list, an array of texts or a value with a text the constructor stays, and every use asks whether it has run: 1.52 ns for a read, 1.08 ns for a field that was filled before.
+- Every other constant, and one whose address is needed, is a static field of its module. The initializer of the assembly (`<Module>..cctor`) fills all of them once, before anything else runs, in the order in which the program uses them. Their values are known, so no code of the program runs.
+- **Why not a static constructor of each module**, as C# makes for a `static readonly` field: the native compiler computes it at build time only for numbers, arrays of numbers, single texts and objects of numbers. For a list, an array of texts or a value with a text the constructor stays, and every use asks whether it has run: 1.52 ns for a read, 1.08 ns for a field that was filled before.
 - The value of `comptime(…)` in a body is a constant like these. A static parameter is a number, a truth value or a text in the closed instance, written where it is used. Nothing of either is left in the output.
 - A constant that is lent for reading is lent as it stands. Nobody can change it.

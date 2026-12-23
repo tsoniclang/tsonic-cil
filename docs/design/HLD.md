@@ -151,7 +151,6 @@ The complete list. `test/structure` compares it with the disk in both directions
         layout.ts                the answers of all files
       selection/
         options.ts               what the caller selects
-        reach.ts                 what the entries need
         modules.ts               names of modules and functions
         links.ts                 the table of links, and whether .NET can take the closed types
         threads.ts               whether a second thread can exist
@@ -180,7 +179,6 @@ The complete list. `test/structure` compares it with the disk in both directions
         library.ts               a call of a library: conversions, delegates
         bridge.ts                a class of the program as an interface of a library
         control.ts               branches, loops, ways out
-        regions.ts               which operations a protected region contains
         cases.ts                 the different lists of a region
         flags.ts                 the variables of conditional owners
         release.ts               one release, and lists of them
@@ -243,4 +241,4 @@ The complete list. `test/structure` compares it with the disk in both directions
 
 Slices, lists, maps, text and iteration follow parts 15, 17 and 18 of the compiler.
 
-**Files that may go away.** Part 0, section 7 of the compiler moves what every backend needs into the shared compiler: numbers of bodies and slots, the blocks of a body as a tree, the choice of releases, what the exports need, the comparison of links. When this exists, `selection/reach`, `emit/regions`, `emit/cases` and `emit/source` are compared with it. What it answers is taken out of this list in the commit that uses it, before the file is written here.
+**What the compiler answers.** Numbers of bodies and slots, the blocks of a body as a tree, the order of its operations, what the entries need, the nesting of temporaries, the name of an instance and the line of a place come from `program` of the shared compiler. A `Program` has only what its roots reach, so everything in it is written. The choice of releases is compared with `emit/cases` when the shared compiler has it, before that file is written here.

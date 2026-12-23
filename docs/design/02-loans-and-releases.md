@@ -14,7 +14,7 @@ The compiler has proved all loans and has written down every release. This part 
 | layout/release *(not written yet)* | which types have something to do at their release, and which of them contain themselves | the order |
 | emit/place *(not written yet)* | a place as a value, as a reference, or as an object with a distance | |
 | emit/transfer *(not written yet)* | `Move`, `Copy`, `Borrow`, `Write` | |
-| emit/regions, emit/cases, emit/flags *(not written yet)* | protected regions, the different lists in them, conditional owners | what one release does |
+| emit/cases, emit/flags *(not written yet)* | the different lists in a protected region, conditional owners | what one release does |
 | emit/release *(not written yet)* | one release as instructions, lists of releases, the release function of a type | when a list applies |
 
 ## 2. The forms of a loan

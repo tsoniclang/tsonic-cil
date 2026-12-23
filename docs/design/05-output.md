@@ -51,7 +51,7 @@ Turns the tree into bytes. It is the only code that knows how an assembly is sto
 | --- | --- |
 | stack | the depth of the stack at each instruction. Two ways to one target with different depths are a defect of `emit` and stop the build. |
 | body | instructions as bytes: the short form of a jump where it reaches, the table of regions from the inner one to the outer one |
-| names | the final names. `combine` stays `combine`; an instance is `combine<int32>`; a second one with the same name in a module gets `_1`. |
+| names | the final names. `combine` stays `combine`; an instance is `combine<int32>`, and a method of a class `Box<int32>.get`, as the compiler names them for people. A second one with the same name in a module gets `_1`. |
 | tables | all types, methods and fields as rows in the order that the format asks for |
 | image | the file, with an identity made from its contents. The same program gives the same bytes. |
 | lines | the portable debug file: for each instruction with a `Mark` the file, line and column; the names of locals |
