@@ -350,7 +350,7 @@ A second assembly, `Tsonic.Patterns.dll`, is the shared reader of patterns, comp
 
 Everything else is `CIL_LINK` at the first use of the function in the program.
 
-**Exports.** `selection/exports` takes the entries that the settings name for callers in C#. Such a function has a form that C# can call: numbers, `boolean`, texts, handles, and values with visible fields. For a union, an array in place, a loan of a slice or a function value there is no such form at first, and the result is `CIL_EXPORT` at the declaration.
+**Exports.** `selection/exports` takes the entries that the settings name for callers in C#. Every input and the result need a form that C# can use; the table is in [part 6](06-libraries.md), section 11. Without one the result is `CIL_EXPORT` at the declaration.
 
 **Modules.** Private modules and files for a target need nothing: `Program` has one module, whichever file it came from.
 
