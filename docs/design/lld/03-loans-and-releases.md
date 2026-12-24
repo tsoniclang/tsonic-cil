@@ -30,6 +30,7 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
     struct Stored<T>      { object owner; nint offset; }
     struct StoredSlice<T> { object owner; nint offset; int length; }
     struct StoredCode     { object owner; nint offset; Code code; }
+    struct StoredIndexed  { object owner; nint offset; Face face; int length; }      // Indexed<T> with a slice behind it
     struct StoredArm      { object owner; nint offset; uint arm; }
     struct StoredArmCode  { object owner; nint offset; uint arm; object code; }
 
@@ -59,9 +60,10 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 
 - The first word is the number of `Shape`, the other two are those of `s`. After the test, `value` and `code` are the loan of the arm. The number says which class `code` has, so its class is not tested.
 - A `Dot` that is lent as `Shape | Big` gets the number of `Shape`, its address and its `Face`.
+- An arm `Indexed<T>` with a slice behind it has the count as one word more, also in the stored form ([part 4](04-functions.md), section 7).
 - From a place with an owned value of this arm, `Face.Lend` gives the address ([part 4](04-functions.md), section 7).
 
-**`Widen` of a loan.** An arm has the same number in every union ([part 2](02-values.md), section 4). So between two forms with a number nothing happens, except that `code` is null if only the wider one has it. The other cases are between a form with a number and one without:
+**`Widen` of a loan.** An arm has the same number in every union ([part 2](02-values.md), section 4). So between two forms with a number nothing happens, except that `code` is null, and the count 0, if only the wider one has them. The other cases are between a form with a number and one without:
 
 | From | To | Output |
 | --- | --- | --- |
@@ -166,7 +168,7 @@ C# puts every variable that a lambda uses into an object. We do this only by R4 
 | value | the value `V \| null` in the form of [part 2](02-values.md), section 4 |
 | stored | the stored form, with a null object if nothing is there; for an interface value and a function the code is null |
 | slice | the span and a boolean, because an empty slice exists |
-| interface value, function | the same two words. Nothing is there if the `Face` or the `Code` is null. |
+| interface value, function | the same words. Nothing is there if the `Face` or the `Code` is null. |
 | union | the number 0 if nothing is there |
 
 - **`Find` with `misses`** gives such a loan for `m.get(key)`: one search, then the reference into the entry or null. The core writes it as `Find`, a test and one of two loans; the test and the choice cost one comparison of the entry number.
@@ -284,6 +286,6 @@ The groups are in [part 8](08-tests.md). For this part:
 - `programs/releases`: for each kind of way out the order of all releases, compared with the interpreter of the compiler. An error followed by two releases that fail, in one function, through 50 calls and while a task closes. A conditional move in alternate rounds of a loop. A replacement whose release fails, followed by a second one. Both orders of acquisition with a shared end. A result that nobody gets, with and without a handler, also in a finalizer.
 - `programs/releases`: a chain, a tree and a deep tree with work after each child, by the decision of section 9.
 - `programs/loans`: slices and `split` of an array in place whose elements have a loan; a loan of a constant in a `Shared`, a `Mutex`, a `@reference` object, a task and across an `await` and a `yield`; `borrow<A | B>` from an `A`, from a union and from a wider one, with a comparison of identity against the original. The same with arms that are an interface or a function, from a lent and from an owned value; each row of the table for `Widen`, with and without a value.
-- `programs/loans`: an owned interface value of a class and of a `@reference` class, lent into an element of a list. Arrows that a loop puts into a list and that are called after it, each with its own captures.
+- `programs/loans`: an owned interface value of a class and of a `@reference` class, lent into an element of a list. A slice as `Indexed<T>`: as a result, as an arm of a union, and in an element of a list, also from a part of a list that a function has made. Arrows that a loop puts into a list and that are called after it, each with its own captures.
 - `libraries`: a C# function with a `ref` input changes the variable of the program, and one that returns a `ref` or a `Span` gives the place itself.
 - `cases`: the shared cases with a recorded order of releases.

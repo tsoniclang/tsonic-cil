@@ -159,6 +159,11 @@ Each `Delivery` gives one sealed class of `Face`, with one method for each funct
 
 - Against C# (F15): a class behind a .NET interface needs a search in the table of interfaces of the object, ours is found directly. A `struct` of C# becomes an object at each conversion.
 - A value that is lent as an interface needs no object: `draw(tile)` with `s: Shape` passes the address of `tile`. So `tile` needs an address, also if it is small. All functions that one call of an interface can reach have the same forms for their inputs and results.
+- **A slice as `Indexed<T>`.** A loan of a slice is the span itself, so there is no place with a count that the address could name. `a.slice(0, 2)` can be the result of a function in this way:
+
+      function part(a: int32[]): borrow<Indexed<int32>, a> { return a.slice(0, 2); }
+
+  So if a row of `rows.deliveries` has a slice for an interface type, the lent form of this type has a third word, the count, and each function of its `Face` gets it after the address: `ref struct { ref byte value; Face face; int length; }`. The address is that of the first element. All others behind this type, such as a list, give 0 and do not read it. Only `Indexed<T>` can have a slice behind it. The owned form stays as it is, because a slice is never owned.
 - `mut<Shape>` is a reference to a slot of the second form. The compiler guarantees that such a slot exists.
 - An interface of a library is another thing: [part 6](06-libraries.md), section 7.
 
@@ -192,7 +197,7 @@ The loop is the `Loop` of the core. `emit/iterate` writes how it goes on. There 
 | `T[N]` | an index in a local, up to a constant. The address of the array is that of its place. | L5 |
 | `T[]`, `Slice<T>` | the count and the address of the first element in locals, because nothing can change them during the loop. No check. | L5 |
 | a class of the program with `implements Indexed<T>` | `count()` once, then `at(i)` as an ordinary direct call that checks | P1 |
-| an interface value `Indexed<T>` | the same through the two words of section 7 | P1 |
+| an interface value `Indexed<T>` | the same through the lent form of section 7 | P1 |
 | `string` | an offset in a local; one unit or two | X1 |
 | `Map`, `Set` | the number of the entry, over the gaps. Key and value are two references into it. | M5 |
 | `Sequence<T>` from a known generator | its state in the frame, one direct call for each step | P3 |
