@@ -54,7 +54,7 @@ The object of a body, `Frame` below, is a class of the output that derives from 
 | the same if the generator goes through itself, `yield* walk(node.left)` | the inner one is an object, because its state would contain itself | P3 |
 | a sequence as a value | an object with a virtual step | P3 |
 
-`Program` says who made a sequence. A generator in the frame of a body that itself waits is a field of the object of this body.
+`Frames.inside` of `Program` says for each call of a task or a sequence whether its state can lie in the caller, and `makerOf` which call made what a loop goes over. A generator in the frame of a body that itself waits is a field of the object of this body.
 
 The objects are freed by the collector. No object is used again for another task, because a late event could then reach the wrong one.
 
@@ -76,11 +76,13 @@ The checks for a wait (no loan, no lock) are made by the compiler for every `awa
 
 A task runs on the thread that started it, from its first statement to its release. Each thread on which tasks are started has one `Loop`: a queue, and a dispatcher that runs its entries one after the other on this thread. Everything that belongs to a task happens there: steps, going on, closing, and the release of the object and of the result. The object keeps its loop in a field. So no count and no lock is needed for what only one thread sees.
 
-- Entries run in the order in which they arrive.
+- Entries run in the order in which they arrive. This is our choice and no rule of the language, so a program must not rely on it.
 - An entry is the object of a task with the number of its wait. If the task waits somewhere else by then, or has ended, the entry does nothing. The entry is a field of the object, so none is allocated.
 - **From outside** a thread adds an entry under the lock of the queue and wakes the loop if it sleeps. The test for an empty queue and the start of the sleep are one step under this lock.
 - **Sources.** The loop counts what can still bring an entry from outside: a timer, a task of a library. A source is registered before the library can call back, because it can call at once. It is counted until its entry is in the queue or until it is withdrawn. A task that waits only for another task is no source.
 - **The end.** After the last task has ended or was closed, the loop takes no entry for the program any more. What is still in the queue has a closed record and is released. A source whose late result can be released only on this thread keeps the loop until it has arrived.
+
+**Why a loop of our own.** The language fixes one thing: a task stays on the thread that started it, because its frame can have values that must not leave this thread ([part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#6-threads) of the specification, section 6). How a target does that is its own matter. The pool of .NET goes on with a task on any thread, and a console program has no context that brings it back. So this queue is the smallest thing that keeps the rule. A program with one loop uses one core for its own code. For more, it gives work to libraries, or later to threads with loops of their own.
 
 A `SynchronizationContext` of a host is not enough: its `Post` can use a thread of the pool. A host can offer its thread through the loop only if it guarantees this one thread for the life of the task.
 
@@ -90,7 +92,7 @@ Closing calls the body with its object and the order to close. At the place of t
 
 - The state is "ended" before the body is called, so every `finally` runs once. A `finally` that closing reaches cannot wait (CLOSE01), so closing is an ordinary call that returns when all is done.
 - The task on which the closed one waits is closed first. It is removed from its loop or its source, and the number of the wait changes, so an entry that is in the queue already does nothing.
-- **Tasks that wait for each other** can be a long chain only if an async function can reach itself. For these the form follows the decision about long chains ([HLD](../HLD.md), section 7): calls, or a loop that goes down to the innermost one and closes from there to the outer ones. With the loop, a body that has to close a task among its own releases gives it to the loop and goes on after it at the number of this place, as after a wait.
+- **Tasks that wait for each other** can be a long chain only if an async function can reach itself. Closing is a call, so such a chain is as long as the stack allows. The specification says so (part 0, section 5), because a body has to run between the closes, and that body belongs to the program.
 
 ## 7. Sequences
 
@@ -140,7 +142,7 @@ An operation of a library that has not ended has a record with two owners, the t
 - What crosses the thread is the native result, for which the library has said so, or only the message that it is ready. A value of the language that is not `Sendable` is made on the owner thread. No release and no function of the program runs under the lock.
 - A wake-up from the pool to a loop that sleeps takes 720 ns (T8).
 
-**Tasks of .NET need the fact `protocol`** ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md) of the specification, section 7), which does not exist yet. Until then asynchronous functions of libraries are left out of the descriptions. What .NET can state:
+**A task of .NET is a `Task<T>`** in the description and in the declaration of a C# file. It needs no fact of its own: what a library and a backend owe each other is the same for every operation ([part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#8-external-operations) of the specification, section 8), and an operation that cannot keep it is left out. What .NET does:
 
 | | `Task<T>` of .NET |
 | --- | --- |
@@ -153,6 +155,7 @@ An operation of a library that has not ended has a record with two owners, the t
 | how often it can be awaited | `Task<T>`: any number. `ValueTask<T>`: once, also after a close, because its object can belong to a pool. |
 
 - **Our task for a library** is a `TaskCompletionSource` that gets the result if it can go to another thread. The object of the body stays with its owner.
+- **As an input** a task is only possible as `owned`, because it is waited for once. Another one is `CIL_LINK`.
 - **`IAsyncEnumerable<T>`** is left out: its `DisposeAsync` can wait, and closing here ends when it returns.
 
 ## 10. Threads

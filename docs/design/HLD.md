@@ -76,6 +76,7 @@ In C# this is `static void tick(ref Pixel p) => p.red += 1;`.
 | release on a failure | `fault` and `finally` regions | cost nothing measurable (E5 to E7) | [3](lld/03-loans-and-releases.md) |
 | result over 16 bytes | written to an address that the caller gives | no second copy (F11, F12, A1 to A7) | [4](lld/04-functions.md) |
 | error | a .NET exception | the way without a failure is faster than results (E1), and errors of libraries are exceptions already | [4](lld/04-functions.md) |
+| the release of a type that can contain itself | a loop with a list of pending work, never nested calls | A chain of any length can be released (part 0 of the specification, section 5). Calls end the native stack at some depth, and no program can catch that (E11). The loop takes up to 1.6 times the time of calls (E9 to E12). | [3](lld/03-loans-and-releases.md#9-deep-structures) |
 | `await` of something finished | the body goes on at once | what .NET does | [5](lld/05-tasks-and-threads.md) |
 | `Atomic`, `Mutex` | `Interlocked`, `System.Threading.Lock` | | [2](lld/02-values.md) |
 | library call | one instruction with the exact method, no wrapper | IL names the method with its signature | [6](lld/06-libraries.md) |
@@ -110,7 +111,7 @@ In C# this is `static void tick(ref Pixel p) => p.red += 1;`.
 | an error of a library is an exception of any class | the filter of a handler reads its text at the throw and makes a `Fault` | `emit/protect`, runtime `Fault` |
 | a method that is missing is no error for the native compiler (K10) | the links are compared with the assemblies before anything is written | `selection/links` |
 | `dotnet publish` can find another version of a library | the digests are compared again | `project/project-file` |
-| the stack is limited and an overflow ends the process | releases, texts, patterns: loops where the depth depends on data. Long chains: section 7. | `emit/release`, runtime |
+| the stack is limited and an overflow ends the process | releases, texts, patterns: loops where the depth depends on data | `emit/release`, runtime |
 | the culture of the computer changes texts of numbers and case | functions without a culture, and `InvariantGlobalization` | `project/project-file`, runtime |
 | half of a surrogate pair in a text from a library | the operation fails. Only in the text of an error of a library it becomes U+FFFD (part 18 of the specification, section 1). | `emit/convert` |
 | .NET does not say on which thread a task ends | the result goes to the loop of the thread that waits | runtime `Loop`, `LibraryTask` |
@@ -130,7 +131,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 
 **Limits of .NET that a program can meet when it runs.** A list, an array or the entries of a map have at most 2,147,483,591 elements, and a text about 1,073,741,791 units. A program that needs more ends as with every lack of memory. So does a recursion that is too deep. Neither is an error that a program can catch.
 
-**Not offered here.** A caller in C# before the slice for it. Classes of a program that derive from a class of a library: never. Functions of the program as inputs of a library, generic classes of a library with a type of the program, and asynchronous functions of a library: until part 14 of the specification supports them ([part 6](lld/06-libraries.md)).
+**Not offered here.** A caller in C# before the slice for it. Classes of a program that derive from a class of a library: never. Functions of the program as inputs of a library of .NET, because it can call them on any thread: until the shared compiler supports that ([part 6](lld/06-libraries.md)). `IAsyncEnumerable<T>`: its `DisposeAsync` can wait, and closing here ends at once.
 
 ## 6. State
 
@@ -165,22 +166,4 @@ The order of the work is in [`docs/work.md`](../work.md).
 
 ## 7. Open decisions
 
-For Jeswin. No other file decides or repeats them.
-
-**1. Releases of long chains.** A program can build a chain of any length:
-
-    class File { @drop end(this: mut<File>): void { count(); } }
-    @reference class Node {
-        file: File;
-        next: Node | null;
-        constructor(next: owned<Node | null>) { this.file = new File(); this.next = move(next); }
-    }
-
-The release of a node releases the next one. If each release calls the next, a chain of 1,000,000 nodes ends the native stack, and the program cannot catch that (E11). The specification does not say what holds.
-
-| | The language promises every length | The language does not promise it |
-| --- | --- | --- |
-| release of a type that contains itself | a loop with a list of pending work, up to 1.6 times slower than calls (E9 to E12) | calls; a long chain ends the program |
-| what a programmer has to do | nothing | release long chains in a loop of their own |
-
-Recommendation: promise it. The decision holds for every target. Until then nothing is built that excludes one of the two.
+None.

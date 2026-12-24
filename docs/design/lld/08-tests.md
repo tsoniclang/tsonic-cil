@@ -38,7 +38,7 @@ The tests run after a piece of work is written, not after each change.
 - The cases of the shared compiler that have calls are compiled, and their results compared. `compareCalls` of the shared compiler does the comparison.
 - The JIT runs each case alone while a slice is written. The suite joins the cases into one assembly, because a native build takes about two seconds before it compiles anything (O3). Each case has modules with a name of its own in it.
 - The joined program is built with the project file of [part 1](01-output.md), as a user builds it.
-- **`pending.txt`** has the sorted names of the cases that are refused with `CIL_UNSUPPORTED`. The test compares the lists as wholes: a case that is refused and not in the list, one that is in the list and runs, a name twice, and a name that does not exist fail. So a larger number of running cases cannot hide a lost one. The list is never made by a test run. It goes away when it is empty.
+- **`pending.txt`** has the sorted names of the cases that are refused with `CIL_UNSUPPORTED`. `runCalls` of the shared runner gets it as `pending` ([part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#all-cases-with-a-target) of the specification) and compares the lists as wholes: a case that is refused and not in the list, one that is in the list and does not wait, and a name twice fail. So a larger number of running cases cannot hide a lost one. The list is never made by a test run. It goes away when it is empty.
 - Every other refusal, an exception of the backend, a failure of `dotnet publish` and a wrong result always fail.
 - Random programs of the shared compiler run as well and are compared with its interpreter.
 

@@ -11,21 +11,21 @@ A slice ends with a commit that builds, passes its tests and removes `(not writt
 | 1 | `metadata` for writing, tree, printer, project file. Numbers with their checks, truth values, texts as values, functions, branches, loops, classes, fields, loans as references, constants of modules, results at an address, failures of the language, external functions with links written by hand. **Done**, with the corrections of [section 2](#2-corrections-of-the-code). | | |
 | 2 | The present shared compiler. Refusals with code and place, comparison of links with the signature, `mut` inputs and lent results of external functions. | every shared case is emitted or refused with `CIL_UNSUPPORTED` at a place; the cases that run today still run | |
 | 3 | Native programs in the suite, the catalog against the runtime | the cases that run and `test/programs` pass with NativeAOT | |
-| 4 | Releases, hooks, flags, regions, `throw`, `try`, `catch`, `finally`, errors with their text | the order of releases is that of the interpreter, natively and with the JIT | HLD section 7, for types that contain themselves |
+| 4 | Releases, hooks, flags, regions, `throw`, `try`, `catch`, `finally`, errors with their text, the loop for types that contain themselves | the order of releases is that of the interpreter, natively and with the JIT | |
 | 5 | Absence, unions, fixed arrays, records, destructuring, copies by arm, constants with parts, numbers as text | the shared cases about them | |
-| 6 | Function values, interface values. What needs a stored loan is refused. | the shared cases about them | W3 |
-| 7 | Lists, slices, `split`, `exchange`, text with positions, maps, sets, `for…of` over all of these and `Indexed`; stored loans | the shared cases about them, the cost against C#, and the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans, with collections. Those with a `Shared` or a `Mutex` follow in slice 8, those with tasks in slice 9. | W10 |
-| 8 | `Shared`, `Weak`, `Atomic`, `Mutex` | the races of `programs/threads` that need no task | W4 |
-| 9 | The loop, tasks, sequences, async sequences, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests), and the cost of an async generator | W1, W2 |
-| 10 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | W10, slices 7 and 9 |
-| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | W5 to W8, W12 to W14, the name of a library for C# ([part 1](design/lld/01-output.md#9-files-of-a-build)) |
+| 6 | Function values, interface values. What needs a stored loan is refused. | the shared cases about them | |
+| 7 | Lists, slices, `split`, `exchange`, text with positions, maps, sets, `for…of` over all of these and `Indexed`; stored loans | the shared cases about them, the cost against C#, and the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans, with collections. Those with a `Shared` or a `Mutex` follow in slice 8, those with tasks in slice 9. | |
+| 8 | `Shared`, `Weak`, `Atomic`, `Mutex` | the races of `programs/threads` that need no task | |
+| 9 | The loop, tasks, sequences, async sequences, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests), and the cost of an async generator | W1 |
+| 10 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | slices 7 and 9 |
+| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | the name of a library for C# ([part 1](design/lld/01-output.md#9-files-of-a-build)) |
 | 12 | The compiler compiles itself with this backend; the native command as a `dotnet tool` | the last two proofs of [part 7](design/lld/07-command.md#7-tests) | |
 
 Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` and can be written beside the others.
 
 **Size.** The backend for JavaScript has about 11,600 lines in `src`. This one is expected to have 13,000 to 15,000 with `metadata`, the runtime about 3,000 lines of C# without the engine for patterns, and the reader about 2,000. These are estimates.
 
-**Slice 2 in detail.** What the newer compiler asks for:
+**Slice 2 in detail.** What the newer compiler asks for. The forms of the language that came last need little here, and [part 4](design/lld/04-functions.md) has them: `do`, labels, `**`, `>>>`, `switch` over values, records and lists with `...`, `insert`, `replaceAll` with a text, several constructors and methods of one name, constants of a class, loops that wait:
 
 | Change | Where |
 | --- | --- |
@@ -45,7 +45,7 @@ Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` a
 | `emit/call`, `control`, `build`, `place`, `compute`, `transfer`, `constant`, `body`, `layout/size`, `layout/shape` | `throw new Error("Not written yet: …")` without code and place | `CIL_UNSUPPORTED` with the place and the name of what is missing |
 | `layout/shape`, for records | an internal error `Expected a class` | the same refusal, until slice 5 |
 | `emit/compute` | the last `else` names a wrong reason for an operation that it does not know | the name of the operation |
-| `selection/diagnostic` | `CIL01`, `CIL02` | the five codes of [HLD, section 5](design/HLD.md#5-limits-and-refusals) |
+| `selection/diagnostic` | `CIL01`, `CIL02` | the five codes of [HLD, section 5](design/HLD.md#5-limits-and-refusals). `Refusal`, `siteOf` and `unsupported("CIL", …)` come from `@program/refusal`, and only the other four codes and their texts stay here. |
 | `emit/source` (`last`) | takes the last result slot for the address of the result | `directResult` ([part 4](design/lld/04-functions.md#5-calls-and-results)) |
 | `src/runtime/catalog` | `Bounds` of `Fault.cs` is missing, and no test compares the two | a test in the group `runtime` |
 | `src/index` | an entry that returns a task is refused as an unknown type | `CIL_UNSUPPORTED` with the name of the feature, until slice 9 |
@@ -60,26 +60,28 @@ A renamed file changes the list of [part 1](design/lld/01-output.md#1-directory-
 
 ## 3. Wishes for the shared compiler
 
-An answer that is the same for every backend is given once, by the shared compiler. The questions stand in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need), and those of part 14 in its [section 11](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#11-what-is-built-and-what-a-target-needs). A gap is never worked around here.
+An answer that is the same for every backend is given once, by the shared compiler. The answers stand in [part 24 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md), and those of part 14 in its [section 11](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#11-what-is-built-and-what-a-target-needs). A gap is never worked around here.
 
 | Id | Question | Needed for | Answer |
 | --- | --- | --- | --- |
 | | which temporaries can be written at their use | order of reading | built: `lateNesting` |
 | | from where a loan comes, its uses; which loans a type contains; whether a closed type has a copy | forms of loans, copies | built: `LoanFlow`, `LoanSources`, `TypeContents`, `Program.copies` |
-| W1 | what is filled at each way out, also at a close; what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the object of a body that waits | in part 0, not built |
-| W2 | who made a task or a sequence; functions that wait and contain themselves | a sequence in the frame, a direct call of a body | in part 0, not built. An object is correct meanwhile. |
-| W3 | whether an environment outlives its function, or is alive when the same arrow makes a second one | captures in the frame | in part 0, not built. "Yes" is correct meanwhile and costs an object. |
-| W4 | whether an owner of a `Shared` reaches another thread | plain counts | in part 0, not built. Atomic counts are correct meanwhile. |
-| W5 | which requirement of a library interface a slot of a delivery fulfils | `emit/bridge` | in part 0, not built |
-| W6 | the comparison of links and the runner of the shared cases, which `tsonic-js` has; the external functions with which a case prints; output files with bytes | no second copy here | in part 0, to be moved. The last two are not described yet. |
-| W7 | `for…of` over a class of a library whose index gives a value and no loan | the 23 classes of .NET with an index | not described yet. The value stands in a slot of the round. |
-| W8 | values of `protocol`, for tasks and for `GetEnumerator` | asynchronous functions, enumerators | in part 14, without values. The answers of .NET are in [part 5](design/lld/05-tasks-and-threads.md#9-results-from-other-threads) and [part 6](design/lld/06-libraries.md#9-loops-over-a-library). |
-| W9 | releases that come back to the same type, also through a function value, an interface value and a `Shared` | deep structures | groups by ownership are built; the rest waits for the decision |
-| W10 | the tables of Unicode 17.0 as one list: white space, case, simple case folding, the properties of part 19 | `scripts/unicode.mjs` makes `Unicode.cs` from it. Every target gets the same version. | not described yet |
-| W11 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described yet |
-| W12 | `stateSupplies`, `stateNote`, the facts `open` and `provided` | interfaces of a library that a class of the program implements, documentation in the editor | in [part 11 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/11-interface.md), not built: the first target that needs them adds them |
-| W13 | classes of a library with type parameters, and interfaces in their heads | `List<Point>` of .NET | in part 14, section 11, not built. One class for each choice of types that a library names is described meanwhile. |
-| W14 | an `out` and a tuple become a record of the language | results of .NET with `out`, `ValueTuple` | decided on 2026-12-24. The design is ahead of part 14, section 7, which says "part of the result" and "a small class" until its text is changed. |
+| W1 | what is filled at each way out; what lives across a suspension | the object of a body that waits | built: `Exits` with the edge `closed`, `Facts.live`, `Fillers.lent` (part 24, sections 5 and 6). To be compared with [part 5](design/lld/05-tasks-and-threads.md#2-the-frame) before slice 9. |
+| W2 | who made a task or a sequence; functions that wait and contain themselves | a sequence in the frame, a direct call of a body | built: `makerOf`, `Frames` |
+| W3 | whether an environment outlives its function, or is alive when the same arrow makes a second one | captures in the frame | built: `Stays` |
+| W4 | whether an owner of a `Shared` reaches another thread | plain counts | built: `SharedOwners` |
+| W5 | which function of a library interface a position of a delivery fulfils | `emit/bridge` | built: `InterfaceLayout.requirements` |
+| W6 | one link for each external function; the runner of the shared cases; the releases of a body | no second copy here | built: `Supply`, `runCalls`, `Releases`, `Exits`, `Regions`, `Numbers` |
+| W7 | `for…of` over a class of a library whose index gives a value and no loan | the 23 classes of .NET with an index | answered: over `GetEnumerator()`, as for the others ([part 6](design/lld/06-libraries.md#9-loops-over-a-library)) |
+| W8 | tasks and enumerators of a library | asynchronous functions, enumerators | answered: `Task<T>` and `Sequence<T>` in the text, without a fact. The fact `protocol` does not exist. |
+| W9 | releases that come back to the same type, also through a function value, an interface value and a `Shared` | deep structures | built: `Releasing.group` |
+| W10 | the tables of Unicode 17.0 as one list | `Unicode.cs` | built: `scripts/unicode.mjs` of the shared compiler. The script here writes the C# file, and a test compares it. Not written yet. |
+| W11 | a common form for "not supported yet" | refusals of every target that is not finished | built: `program/refusal` (part 24, section 13) |
+| W12 | interfaces of a library that a class of the program implements; documentation in the editor | `emit/bridge`, the reader | built: a class of a library with `implements` in its head. `stateSupplies`, `stateNote`, `open` and `provided` do not exist. |
+| W13 | classes of a library with type parameters | `List<Point>` of .NET | built: `takes`, which is `plain` here |
+| W14 | an `out` and a tuple become a record of the language | results of .NET with `out`, `ValueTuple` | in part 14, section 7 |
+
+**Not there yet:** a function of the program that a library calls on another thread. The shared compiler refuses it (LINK10).
 
 **Not needed:** instances for each known arrow, because the native compiler compares and inlines up to three bodies (F5); a shared step for the state machine of a waiting body, because the rest is about regions of IL; a second way to pass errors (E1).
 

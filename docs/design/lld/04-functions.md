@@ -33,7 +33,7 @@ Every operation of the core ([part 0](https://github.com/tsoniclang/tsonic/blob/
 | Operation | Output | File | Section |
 | --- | --- | --- | --- |
 | `Move` | load of the bits | `emit/transfer` | [3](03-loans-and-releases.md), 6 |
-| `Copy` | load of the bits, or a call of the copy of the type | `emit/transfer`, `emit/helper` | [2](02-values.md), 10 |
+| `Copy` | load of the bits, or a call of the copy of the type. Nothing for a copy that `Verified.spare` names: the call gets the place itself, in the form of a loan. | `emit/transfer`, `emit/helper` | [2](02-values.md), 10 |
 | `Borrow` | address, value, span or stored loan | `emit/transfer`, `emit/place` | [3](03-loans-and-releases.md), 2 |
 | `Write` | releases of the old value, store | `emit/transfer` | [3](03-loans-and-releases.md), 6 |
 | `Pin`, `Unpin` | nothing | `emit/transfer` | [3](03-loans-and-releases.md), 5 |
@@ -77,6 +77,8 @@ Every operation of the core ([part 0](https://github.com/tsoniclang/tsonic/blob/
 - **Size.** 25,000 small functions give 5 MB of native code and take 10 s to compile with 8 cores (O4). The native compiler puts bodies with the same instructions together if the project asks for it (`IlcFoldIdenticalMethodBodies`), which is a setting of the user.
 
 **The runtime is generic** (`List<T>`, `Map<K, V, H>`). Its small methods are always inlined, so the table of shared bodies is not needed (F1). What is called for a type with references, such as growing a list, copies whole blocks and does not depend on `T`.
+
+**What generic code leaves here.** The instance has the types that were chosen, so nothing below needs a form of its own: default types and types from claims; `...xs` as a list of types, with one input for each; a union or types of numbers as a bound, also in `typefn`; type constructors, `F<_>`. The operation on a number is the one of the closed type.
 
 **Functions made by `code`** ([part 23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md) of the specification) are ordinary instances. The place of the `code` has the function as a constant, and a call has it in `ValueTarget.known`, so it is a direct call. The text, the list of types and the tree are gone. The method is named `code` ([part 1](01-output.md), section 6). It has no place in a source file, except where a place of the text leads to one; an operation without a place gets no line in the debug file and no place in a message.
 
@@ -125,7 +127,7 @@ A function is a static method. The receiver is the first input. The order of the
 3. its slot has no cell, and nobody has a stored loan of it ([part 3](03-loans-and-releases.md), section 3); and
 4. no second captures of the same arrow are alive when these are made, because the frame has one place for them. This includes that the value is not put into a list, a map, a field, another capture or an arm: there it has the owned form.
 
-`Program` does not answer 1 and 4 yet ([`docs/work.md`](../../work.md), section 3). Without an answer the captures are in an object.
+`Stays.inside` of `Program` answers 1, 2 and 4 for the `ClosureBuild`. `layout/environment` asks it, and adds 3, which is about the forms of loans here. If one of the answers is no, the captures are in an object.
 
 So `each(items, (x) => { total += x; })` allocates nothing, although the input is `mut<(x: int32) => void>`: `each` calls it and does not replace it.
 
@@ -171,6 +173,8 @@ Each `Delivery` gives one sealed class of `Face`, with one method for each funct
 
 - Branches, loops and ways out are jumps. A `Loop` is written as the core has it: the body, the step, a jump back. Its test is the `Choose` with a `Leave` at the beginning of the body. The native compiler moves the test to the end by itself, so nothing is turned around here.
 - A chain of `else if` or of `case` is a `Choose` inside of the block `no` of the one before. `emit/body` goes along such a chain in a loop, so a long `switch` needs no deep stack. A `switch` over whole numbers that lie close together becomes the instruction `switch`.
+- **`do`** is the same `Loop` with its test in the step, so `continue` goes to the test. **A label** needs nothing here: `Leave` names the loop.
+- **`switch`** over values is a chain of `Choose` with `Compare`. For texts the comparisons stay as they are.
 - `Leave` inside of one region is `br`. Out of a protected region it is `leave`, which empties the stack and runs no `fault` region. A return out of a region stores the result into a local and leaves to the end of the method. `continue` goes to the step of its loop, `break` behind it, also through several regions.
 
 **`Protect` with a handler.** The `catch` region stores the error into the slot of the handler and leaves. The code of the handler follows after the region, inside of the regions around. So it can wait, leave by any way, use locals that are in registers, and an error in it does not come back to the same handler. The normal way jumps over it.
@@ -206,7 +210,7 @@ The loop is the `Loop` of the core. `emit/iterate` writes how it goes on. There 
 
 - **The item.** For a lent source it is a loan: a value up to 16 bytes if nobody needs its address, and otherwise a reference. So a loop over large elements copies none. For a sequence it is a slot of the round.
 - **Leaving a sequence early.** `break`, `return` and an error first release the item and then close the sequence, once. On the normal ways these are releases of the plan before the jump. On an error they are in the `fault` region of the loop. A sequence that has ended or failed by itself is gone, and nothing closes it.
-- `await` and `yield` inside a loop over a lent source are refused by the language (SUSPEND03), so no count, address or entry number of such a loop ever has to be saved. A loop over a sequence can wait, and then the sequence lives in the object of the body.
+- **A loop that waits.** `await` and `yield` can stand in a loop over a list, an array, a text, a map or a set that the function owns ([part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#loops-that-wait) of the specification). A managed reference cannot be in the object of the body. So the source, the count and the index or the cursor are saved, as `Facts.live` names them, and after the wait the address of the first element and the item are made again from their place (`Fillers.lent`). A loop without a wait keeps its references in locals. A loop over a sequence can wait too, and then the sequence lives in the object of the body.
 
 ## 10. Taking values apart
 
@@ -247,6 +251,9 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 | with `checked` | the operation, then a test of the result | not `add.ovf`: its exception does not know the place in the source |
 | `/`, `%` | test for 0 if `fails`; test for −1 for signed types, because .NET fails for the smallest value | no test for a known divisor |
 | shift | test of the count if `fails` | .NET itself would use the count modulo the width |
+| `>>>` of a signed type (`ShiftRightUnsigned`) | `shr.un`; for 8 and 16 bits `conv.u1` or `conv.u2` before it and `conv.i1` or `conv.i2` after it | the same test of the count |
+| `**` of floats (`Power`) | `Math.Pow`, `MathF.Pow` | never fails |
+| `**` of integers | a method of the runtime in `Number` that squares and multiplies, with the policy of `*` | the exponent is a `uint32`. Repeated multiplication would take as many steps as the exponent is large. |
 | `/`, `%` on floats | `div`, `rem` | as the language says (K15) |
 | comparison of floats | `clt`, `cgt`, and the `.un` forms for the negation | so that NaN is right on both ways |
 | integer to integer | `conv`, after a test of the range if `fails` | |
@@ -265,7 +272,7 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 | `PatternCode` | from the text of a pattern to its steps |
 | `PatternSearch` | the search for one match from a place |
 | `PatternTables` | whether a character is in a set or has a property; the other cases of a letter |
-| `Unicode` | the tables of Unicode 17.0 as data, written by `scripts/unicode.mjs` from the files of Unicode |
+| `Unicode` | the tables of Unicode 17.0 as data. `scripts/unicode.mjs` writes them from the lists of the shared `scripts/unicode.mjs` of the compiler ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#11-tables-of-unicode) of the specification), so every target has the same ones. |
 
 **The reader.** The compiler has checked each literal, so `PatternCode` reads only texts that are right, and does not report anything. For `new RegExp(text, flags)` the shared reader `src/patterns` of the compiler decides first. It is Tsonic, compiled by this backend when the backend is built, and delivered as `Tsonic.Patterns.dll`. Only a program with `builtRegExp` refers to it. Its limits hold here: groups at most 256 deep, at most 32,767 groups.
 
@@ -310,5 +317,5 @@ The groups are in [part 8](08-tests.md). For this part:
 - `programs`: a filter that reads the text of an exception while a release changes it; an exception whose text fails; the uncaught error with place and exit code.
 - `cases` for numbers: all operations near the limits of each width, compared with the interpreter of the compiler.
 - `programs/patterns`: the list of part 19, section 6, and random patterns and texts, compared with the target for JavaScript on a Node that has Unicode 17.0: matches, groups, positions. A text of 1,000,000 characters with a pattern that remembers a way for each.
-- `runtime`: each table of characters against the files of Unicode 17.0.
+- `runtime`: each table of characters against the lists of the shared compiler.
 - `cost`: each row of the measurements F, P and E that has a form of ours; a pattern against `Regex` of .NET with the same result.

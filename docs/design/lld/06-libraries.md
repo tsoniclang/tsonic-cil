@@ -76,7 +76,7 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 | `ref readonly` | a loan for reading, as a reference | a number or a text is copied; everything else is a loan |
 | `out` | no input | part of the result, see below |
 | `in` | a loan for reading, as a reference | |
-| `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` | left out until `protocol` exists ([part 5](05-tasks-and-threads.md), section 9) | the same |
+| `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` | `owned<Task<void>>`, `owned<Task<T>>` | `Task<void>`, `Task<T>` ([part 5](05-tasks-and-threads.md), section 9) |
 | `IAsyncEnumerable<T>` | | left out |
 | `IEnumerable<T>` | a handle, or a list that is copied | a handle, section 9 |
 | `decimal`, `Half`, `Int128` | a handle without `===`, with its operators | the same |
@@ -110,7 +110,7 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 
 **Members** have the forms of part 14, section 7. A receiver of an extension method is the first input. `params` is one overload with a list and those with 0 to 3 values. A generic method is called with the closed types of the program.
 
-**Generic classes of a library.** Part 14 of the specification does not support a class with type parameters yet: every operation with one is LINK10. Until it does, the reader describes one class without parameters for each choice of types that the signatures of the library name: `IEnumerable_string` for the result of `File.ReadLines`. A program cannot choose a type of its own. When it is supported, `List<Point>` holds our `Point` without a conversion, because it is a .NET value type. A result `List<T>` for a `T` that the caller of a method chooses is left out until then.
+**Generic classes of a library** keep their type parameters: `List<T>`, `IEnumerable<T>`. Each parameter has `takes: plain`, because .NET shares and copies its values freely (part 14 of the specification, section 5): numbers, truth values, texts, handles, functions, and values made of these. So `List<Point>` holds our `Point` without a conversion, because it is a .NET value type, and a class with `@drop` cannot go into it. The runtime of .NET makes the instance from the closed types, and `selection/links` checks its bounds (`where T : struct`). A bound without a form in Tsonic, such as `new()`, leaves the class out.
 
 **Left out, besides what part 14 names:** what has `RequiresDynamicCode`, `RequiresUnreferencedCode` or `RequiresAssemblyFiles` (N10), default members of interfaces that a program would have to call without the type, and classes that a program would have to derive from.
 
@@ -118,9 +118,8 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 
 | Fact | From |
 | --- | --- |
-| `category` | class, interface, delegate, `struct`: `handle`. `enum`: `value`. Never `owner` or `view`. |
+| `category` | class, interface, delegate, `struct`: `handle`. `enum`: `value`. Never `owner`. So `release` is never stated, and no class has private fields. |
 | `identity` | `yes` for a class, an interface and a delegate. Not stated for a `struct`. |
-| `copies` | never stated, because it is about an `owner`, and .NET has none |
 | `requires` | `nothing`, a text, or the operation is left out: see below |
 | `escapes` | the rules for references of C# 11 and later, see below |
 | `writes` | `ref`: contents and replace. `in`: none. An `out` is no input. |
@@ -128,13 +127,13 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 | `ends` | no, if `DoesNotReturn` |
 | `accepts` | `native` |
 | `reenters` | yes, because .NET says nothing about it. The frontend does not hand it on. |
-| `open` | yes for an interface if a program can write each of its functions: none is `static abstract`, internal or without a form |
-| `provided` | yes for a function of an interface with a body of its own (default member) |
+| `takes` | `plain` for every type parameter of a class or a method |
 | `calls` | the careful values, because .NET says nothing better: later, on any thread, overlapping. Part 14 of the specification does not support a call on another thread yet. **So until then no function of the program can be passed to .NET**, except to a C# file whose `rules.json` states that it is called on the same thread. |
 | `sendable`, `shareable` | no for every handle. An `enum` is a number. |
 | `thread` | the thread of the program: every object that the program makes is made there, and a handle cannot leave it. `any` needs a `rules.json`, or an entry in `libraries/guarantees` with the sentence of the documentation that allows calls from every thread. |
 | `keeps` | yes, except for `ref struct` and references |
-| `contains` | the type parameters, for a generic class when they are supported |
+
+**An interface** is described with all its functions, and a class of the program can implement it. A function with a body of its own (default member) is left out. If another one has no form in Tsonic, is `static abstract` or internal, the interface is a handle with the members that can be described, and no class of the program can implement it. A class of the library that implements an interface has it in its head, `implements IFoo`, if it has a described member for each function and none of them has a condition.
 
 **Three questions about memory** are asked one after the other. An answer to one says nothing about the others.
 
@@ -208,17 +207,18 @@ So `Encoding.GetBytes(ReadOnlySpan<char>, Span<byte>)`, `Stream.Read(Span<byte>)
 | `T[]` from a library as a list | a copy, because the library can keep it |
 
 - **A function for a library** is a delegate of the exact type that the library asks for: one object, with the captures as its target. A function without captures is made once.
-- **An interface of a library** that a class of the program implements: `emit/bridge` writes a sealed .NET class that holds the value and implements the interface with calls of our functions. One object for each conversion, as for a class in C#.
+- **An interface of a library** that a class of the program implements: `emit/bridge` writes a sealed .NET class that holds the value and implements the interface with calls of our functions. One object for each conversion, as for a class in C#. `InterfaceLayout.requirements` has the id of the .NET method for each position of the `Delivery`, so nothing depends on an order.
 
 ## 8. Native files
 
     src/text/render.ts      export declare function highlight(code: string, language: string): string;
-    src/text/render.cs      namespace text;
-                            public static class render {
+    src/text/render.cs      public static class text_render {
                                 public static string highlight(string code, string language) { … }
                             }
 
-- The namespace is the folder and the class is the file, both as they are written. The function has the name of the declaration.
+- The class is in no namespace. Its name is the path from the source folder with `_` in place of `/`, and `_` for a character that C# does not allow in a name. The function has the name of the declaration. **Reason:** with a namespace for each folder, `text.cs` beside `text/render.cs` would need a class `text` and a namespace `text`, and C# refuses two things with one name. Two files that get one name, such as `a_b.cs` and `a/b.cs`, are an error of the C# compiler at the second class.
+- **A task** is `Task<T>` of .NET, for a declaration with the result `Task<T>`. The rules file says nothing about it.
+- **What stays between two calls** is a static field of the class. The initializer of a class does nothing that can be noticed.
 - **Order.** `dotnet build` compiles the C# files before `tsonic-cil build` (part 13 of the specification, section 8, rule B8). The reader compares each declaration with the compiled function: number and types of the inputs, the result, absence. A difference is `CIL_LINK` at the declaration. A change of a body needs a new `tsonic-cil build` as well, because `rules.json` speaks about the body.
 - **Reason.** Without the compiled assembly the backend would have to believe the declaration, and an error would appear when the program runs. Reading C# source would need a C# compiler.
 - The C# code never refers to Tsonic. It gets functions as delegates and lists as `ReadOnlySpan<T>`.
@@ -229,9 +229,9 @@ So `Encoding.GetBytes(ReadOnlySpan<char>, Span<byte>)`, `Stream.Read(Span<byte>)
 
 Of the 121 public classes and interfaces of .NET 11 that can be enumerated, 23 have an index (N2). The other 98, such as `Dictionary` and the result of `File.ReadLines`, have only `GetEnumerator`.
 
-**With an index.** `Count` and the indexer are described as what they are. The indexer returns a value and gives no loan of the inside. Such a class never supplies `Indexed<T>`, because `at` promises a loan that lives as long as the source. For a loop, the value has to stand in a slot of the round. How a description states this is a wish, [`docs/work.md`](../../work.md), section 3. Until then such a class has `Count` and `get` and no `for…of`.
+**With an index.** `Count` and the indexer are described as what they are. The indexer returns a value and gives no loan of the inside. Such a class never supplies `Indexed<T>`, because `at` promises a loan that lives as long as the source. A loop goes over its `GetEnumerator()`, as for the others.
 
-**With `GetEnumerator`.** The form is in part 14 of the specification, section 7: `for (const line of File.ReadLines(path).GetEnumerator())`. The method is left out until its protocol is defined there. The answers of .NET for it:
+**With `GetEnumerator`.** The form is in part 14 of the specification, section 7: a member with the result `Sequence<T>`, as in `for (const line of File.ReadLines(path).GetEnumerator())`. The link says how the sequence is made, how a step and how the close:
 
 | | .NET |
 | --- | --- |
@@ -277,10 +277,7 @@ Who uses each function of [part 11](https://github.com/tsoniclang/tsonic/blob/ma
 | `stateWrites` | reader | `ref` |
 | `stateCalls` | nobody for libraries | the careful values hold. A `rules.json` can state better ones. |
 | `stateRequires`, `stateThread` | reader | `nothing` or a text; `program`, or `any` with its evidence |
-| `stateContains` | reader | for each handle: `nothing`, and its type parameters when they are supported |
-| `stateSupplies` (not in the compiler yet) | reader | the method for each requirement, from the table of implemented methods. No row if one of these methods has a condition; then the class does not implement the interface. |
-| `stateNote` (not in the compiler yet) | reader | the first sentence of the XML documentation, if the file is there |
-| `stateCondition`, `stateRelease`, `stateUses`, `stateText`, `stateNumber`, `stateTruth` | nobody | .NET has no owners in the sense of part 14, and `enum` for constants |
+| `stateText`, `stateNumber`, `stateTruth` | nobody for libraries | .NET has `enum` for an input with a fixed list of values |
 
 **Functions for callers in C#.** The settings of the target name them ([part 7](07-command.md), section 2). `selection/exports` checks that each has a form for C#:
 

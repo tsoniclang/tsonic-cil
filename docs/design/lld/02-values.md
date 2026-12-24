@@ -136,6 +136,8 @@ A generic type of the runtime with small methods that are always inlined. The la
 
 - It needs no object of its own, because a list has one owner (L1 to L4).
 - Growing doubles the block. The first one has 4 places. `reserve` makes exactly the size that is asked for.
+- **`insert`** moves the later elements up by one with one copy of the block, and stores the value. The compiler has checked the position before.
+- **`append`**, from a spread `[...a, x, ...b]`, copies all elements of a slice behind the last one, by the copy of section 10. The operation says how many places will be needed after it, so the block is made once. For a list that is given away (`builtAppendOwned`) the elements move, and the old block is empty.
 - `items` is never null, also for an empty list, so a null there says "no list".
 - An index is compared with `count` only. The block is never shorter than that.
 - `pop`, `remove`, `clear` and `resize` set the freed places to zero if the element has references, so that the collector can free what they refer to. This is no release; releases are in the plan of the compiler. `clear` and a smaller `resize` release from the last element down, after the operation.
@@ -158,6 +160,7 @@ A generic type of the runtime with small methods that are always inlined. The la
 | `join` | the sizes are added first (X2) |
 | `find`, `findLast`, `contains`, `startsWith`, `endsWith` | the functions of .NET for ordinal comparison, which use vector instructions |
 | `compare` | the common beginning is skipped with vector instructions, then one unit decides. Units from D800 on are ordered so that the result is that of characters (X5). |
+| `replaceAll` with a text | the places are counted first, then one text is made. Without a place the text itself is given back. An empty text to look for fails. `String.Replace` is not used, because its exception has no place in the source. |
 | `split` | the places are counted first, then one block is filled. An empty separator fails. |
 | `isEmpty` | the length is 0 |
 | `start`, `end` | the text with the offset 0; with its length |
@@ -203,7 +206,7 @@ The entries stand in the order in which they were added, which is the order that
 | `layout/counts` selects for each closed type | When | Copy and release (T10) |
 | --- | --- | --- |
 | no count | the release of the value does nothing, and the program has no `Weak` of this type | nothing. The same as an object in C#. |
-| plain count | no owner of this type can reach another thread, or `selection/threads` says that there is only one | 1.50 ns |
+| plain count | `SharedOwners.cross` is false for the type, so no owner can reach another thread | 1.50 ns |
 | atomic count | in every other case | 3.12 ns |
 
 - **The last owner.** The step of the count to 0 comes first, and from it on `upgrade` finds nothing. Only then the cleanup of the value starts, exactly once. No value comes back from 0.

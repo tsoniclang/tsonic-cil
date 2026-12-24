@@ -355,11 +355,19 @@ A folder of `src` imports itself and the folders in front of it. There are no ci
 | Numbers of slots over all bodies | `SlotSpace` of `BodyList` | `layout/loan` |
 | Can control reach what follows an operation? | `completes` in the facts of each operation. IL needs it: behind the call of a function that never returns there is no `ret`, and the end of the method must not be reachable. | `emit/body` |
 | Can an operation stand where its result is used, and is it needed at all? | `lateNesting(contents, code)`: `nests`, `spares` | `emit/source`, `emit/frame` |
+| Which copy for an input is not needed? | `Verified.spare(copy)`: the place stays as it is until the call has ended | `emit/transfer` |
+| Can an environment, an object behind an interface or a frame lie in its function? | `Stays`, `Frames` | `layout/environment`, `emit/suspend` |
+| Can an owner of a `Shared` reach another thread? | `SharedOwners` | `layout/counts`, `selection/threads` |
+| Which types have a release, which can fail, which can contain each other? | `Releasing` | `layout/release` |
+| What is released on each way out, and in which region? | `Releases`, `Exits`, `Regions`, `Numbers` | `emit/release`, `emit/cases` |
+| Which link belongs to an external function? | `Supply` | `selection/links` |
 | What does a type contain? | `TypeContents` | `layout/loan-stored`, `layout/release` |
 | Where does a loan come from, and what is done through it? | `LoanFlow`, `LoanSources` | `layout/loan`, `layout/loan-demand`, `layout/loan-stored` |
 | What does an entry need? | `Reach` | `selection/exports` |
 | Place and line | `site(origin)`, `position(module, offset)` | `emit/lines`, `emit/fault`, `selection/diagnostic` |
 | Names for people | `textOfInstance`, `textOfType`, the name of a slot, whose text can be missing | `selection/modules`, `printer/lines` |
+
+`Callers` says which functions need the loop of the thread or a constant that is made once. It is not used here: .NET has static fields and fields of a thread, so no function gets them as an input.
 
 What the shared compiler does not answer yet is a row in [`docs/work.md`](../../work.md), section 3. It is never worked out here a second time.
 
@@ -407,6 +415,8 @@ It turns the tree into bytes: an assembly and its portable debug file.
 - Each module of the program is a static class named after its path: `text/render.ts` of the application is `text.render`. A module of a library has the name of the library in front. The module of the language is `Tsonic.Language`. The classes of a module are public types beside it.
 - Names of the source stay as they are. .NET accepts every text as a name, so nothing is escaped.
 - `combine` stays `combine`, an instance is `combine<int32>`, a method of a class `Box<int32>.get`: the names of the compiler for people. A function that `code` has made has no name in the source and gets `code`. A record gets its type as the source would write it: `{ age: int32, name: string }`.
+- **A constant of a class** is a field of the class of its module with both names: `Math.PI`. `Program` gives the class beside the name. A caller in C# cannot write such a name and has no need to: only functions are for callers in C# ([part 6](06-libraries.md), section 11).
+- **Several constructors, methods or static functions of one name in a class** are methods of the module like every other pair with one name, and get `_1`, `_2` by the rule below. The overloads of .NET are not used: two of ours can have equal inputs there, such as two enums, or a loan and a copy of a number.
 - A slot can have a name without a text. Such a local has no name in the debug file.
 - The second member with the same wanted name in one type gets `_1`, the next one `_2`.
 

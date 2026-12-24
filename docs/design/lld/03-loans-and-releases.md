@@ -218,7 +218,7 @@ A release of type `T` is a call of its release function, `drop(ref T)`. It exist
 
 | In the plan | Output |
 | --- | --- |
-| `Release` with `always` | the call |
+| `Release` with `always` | the call, if `Releasing` says that the type has something to do |
 | `Release` with `ByFlag(flag)` | a test of the flag around the call |
 | `plain` | nothing |
 | `Either(flag, first, second)` | a branch on the flag; each side writes its list to the end; then the rest. `Either(f, [B, A], [A, B])` before C gives B A C or A B C. |
@@ -240,7 +240,7 @@ A release of type `T` is a call of its release function, `drop(ref T)`. It exist
     next: … the same releases on the normal way …
 
 - A scope gets one region. It reaches from the first operation that can fail with something to release to the last one. Operations with no failing edge need no region.
-- If the lists of the operations differ, a local number says how far the scope has come. `emit/cases` writes it where the list changes, before each operation that can fail with another list, also in a handler and in a finalizer. In the region, a `switch` enters the chain of labels. `emit/cases` builds one index of the exits of a body by scope and edge, and nothing searches the table again.
+- If the lists of the operations differ, a local number says how far the scope has come. It is the answer `Numbers` of `Program`, and `Regions` gives the operations of the region. `emit/cases` writes the number where the list changes, before each operation that can fail with another list, also in a handler and in a finalizer. In the region, a `switch` enters the chain of labels. `Exits` gives the exits of each operation, and nothing searches the table again.
 - A region costs nothing measurable, and a function with one can still be inlined (E5 to E7). A function with a `catch` cannot (E8). C# has no `fault`; the equivalent there is `using` or `finally`.
 - The stack is empty at the beginning of a region and at a wait. `emit/frame` stores open values into locals before a region starts.
 - A normal way out leaves the region before its releases run, so an error of a release is not caught by the region of the same scope.
@@ -257,19 +257,17 @@ The closing of a task or a sequence can end with an error. Then the rest of the 
 
 ## 9. Deep structures
 
-Which of the two forms is used is open: [HLD](../HLD.md), section 7. `layout/release` finds the types whose release can reach themselves: groups in the table of `cleanup`, through lists, blocks, `Shared`, function values and interface values. All others are nested only as deep as their types, and are calls in both cases.
+A chain of any length can be released: the release of a type that can contain itself uses no native stack that grows with the depth ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#5-releases) of the specification). `Releasing.group` gives the types whose release can reach themselves, through lists, blocks, `Shared`, function values and interface values. All others are nested only as deep as their types, and their releases are calls. C# has no such rule: a `Dispose` that calls `Dispose` ends the program for a chain of 1,000,000 nodes (E11).
 
-**If the language does not promise every length,** `emit/release` writes calls for these types too. A chain of 1,000,000 nodes ends the program (E11). C# has the same: a `Dispose` that calls `Dispose`.
-
-**If it does,** there is one loop for each group, with a list of pending work in the runtime (`Pending`):
+There is one loop for each group, with a list of pending work in the runtime (`Pending`):
 
 - An entry is an object with elements and how many are left, or a part that still has to be released. The first 8 entries are in the frame, further ones in a block that grows.
 - **The order is that of the calls** (K7): the hook of a value, then its parts, each one completely before the next. An error is kept by a `catch` with the filter of [part 4](04-functions.md), section 11, the rest goes on, a later error takes its place, and the last one is thrown at the end. Each entry is taken from the list before its release runs, so nothing is released twice.
 - A chain keeps one entry. A tree with work after each child keeps one for each level.
-- The same loop closes tasks that wait for each other ([part 5](05-tasks-and-threads.md), section 6). A copy of such types uses a loop too.
+- Closing a task or a sequence is a call and belongs to no group ([part 5](05-tasks-and-threads.md), section 6). A copy of such types uses a loop too.
 - It is up to 1.6 times slower than calls (E9 to E12).
 
-Recursion that the program has written, also in a hook, is not changed. A type without a hook, a count or a task in it needs neither form.
+Recursion that the program has written, also in a hook, is not changed. A type without a hook, a count or a task in it has no release here, because the collector frees its memory.
 
 ## 10. What the platform releases by itself
 
@@ -284,7 +282,7 @@ The groups are in [part 8](08-tests.md). For this part:
 - `programs/loans`: for each step in section 2 the object and the distance. Empty slices at the start and behind the end, both halves of a split. The rules R1 to R5 with nested arrays, unions, `T | null`, interface members and recursion, in two orders of the program. A small array whose slice leaves the function. A loan from a map that is there and one that is missing.
 - `programs/loans` with a collection at every allocation (`DOTNET_GCStress=1`, works with the released runtime and the JIT), and natively while a second thread collects all the time.
 - `programs/releases`: for each kind of way out the order of all releases, compared with the interpreter of the compiler. An error followed by two releases that fail, in one function, through 50 calls and while a task closes. A conditional move in alternate rounds of a loop. A replacement whose release fails, followed by a second one. Both orders of acquisition with a shared end. A result that nobody gets, with and without a handler, also in a finalizer.
-- `programs/releases`: a chain, a tree and a deep tree with work after each child, by the decision of section 9.
+- `programs/releases`: a chain of 1,000,000 nodes, a tree and a deep tree with work after each child, with the order and the errors of nested calls.
 - `programs/loans`: slices and `split` of an array in place whose elements have a loan; a loan of a constant in a `Shared`, a `Mutex`, a `@reference` object, a task and across an `await` and a `yield`; `borrow<A | B>` from an `A`, from a union and from a wider one, with a comparison of identity against the original. The same with arms that are an interface or a function, from a lent and from an owned value; each row of the table for `Widen`, with and without a value.
 - `programs/loans`: an owned interface value of a class and of a `@reference` class, lent into an element of a list. A slice as `Indexed<T>`: as a result, as an arm of a union, and in an element of a list, also from a part of a list that a function has made. Arrows that a loop puts into a list and that are called after it, each with its own captures.
 - `libraries`: a C# function with a `ref` input changes the variable of the program, and one that returns a `ref` or a `Span` gives the place itself.
