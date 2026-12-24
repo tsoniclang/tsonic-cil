@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><PublishAot>true</PublishAot><InvariantGlobalization>true</InvariantGlobalization><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ProduceReferenceAssembly>false</ProduceReferenceAssembly><GenerateAssemblyInfo>false</GenerateAssemblyInfo></PropertyGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- the assembly is there already: the step that would run a compiler copies it -->
+  <Target Name="CoreCompile" Inputs="made/many.dll;made/many.pdb" Outputs="@(IntermediateAssembly)">
+    <Copy SourceFiles="made/many.dll" DestinationFiles="@(IntermediateAssembly)" /><Copy SourceFiles="made/many.pdb" DestinationFiles="@(_DebugSymbolsIntermediatePath)" />
+  </Target>
+</Project>

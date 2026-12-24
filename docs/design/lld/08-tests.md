@@ -67,6 +67,8 @@ The tests run after a piece of work is written, not after each change.
 
 For each row of [the measurements](../measurements.md) that has a form of ours there is a program in Tsonic and one in C#, both native, on the same computer in the same run.
 
+The programs in `test/cost/probes` are those of the measurements. They show how a form behaves before it is built, no test runs them, and `test/cost` has the lasting comparison.
+
 - The limit is 1.1 times the time of C#, and not more bytes.
 - For a map with many removals the limit is 2 times `Dictionary` ([part 2](02-values.md), section 8).
 - Whole programs: a parser with positions, joining 100,000 parts, counting words, a matrix, sorting, a tree of objects.

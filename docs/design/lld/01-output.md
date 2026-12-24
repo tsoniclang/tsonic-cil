@@ -182,6 +182,106 @@ The complete list. `test/structure.test.mjs` compares it with the disk in both d
       architecture/
         rules.ts                 backend import and choice rules
       cost/
+        probes/                  the programs of the measurements, named after their first id
+          A1_forms/              one project for the ten files below
+            A1_Arrays.cs         A1 to A7
+            A1_Arrays2.cs        A1 to A7, results at an address
+            E1_Errors.cs         E1 to E4
+            F11_Structs.cs       F11 to F14
+            F3_Codes.cs          F3, F5 to F7
+            F3_Functions.cs      F3, F4, F8 to F10
+            forms.csproj
+            L1_Lists.cs          L1 to L6, F1, F2
+            M1_Maps.cs           M1 to M6
+            Program.cs
+            T3_Tasks.cs          T2 to T6
+            X1_Texts.cs          X1 to X5, K16
+          Bench.cs               the clock that they share
+          E14_consts/            E14, K13
+            consts.csproj
+            Program.cs
+          E5_regions/            E5 to E8
+            gen.py
+            rel.ilproj
+          E9_drop/               E9 to E12, K7
+            drop.csproj
+            Program.cs
+          F15_shapes2/           F15, P4
+            Program.cs
+            shapes.csproj
+          K10_missing/           K10
+            missing.il
+            missing.ilproj
+          K11_flow/              K11, K12
+            flow.il
+            flow.ilproj
+          K14_numbers/           K14 to K16
+            numbers.csproj
+            Program.cs
+          K8_check/              K8
+            app/
+              app.csproj
+              Program.cs
+            lib/
+              lib.csproj
+              render.cs
+          K9_lines/              K9: reads the debug file
+            pdbcheck.csproj
+            Program.cs
+          N1_names/              N1, N2
+            names.csproj
+            Program.cs
+          N3_rules/              N3, N9
+            Program.cs
+            rules.csproj
+          N4_packages/           N4 and N8
+            il/
+              il.csproj
+              Program.cs
+            join.py
+            list.py
+            scan/
+              Program.cs
+              scan.csproj
+            verify.sh
+          N7_marks/              N7
+            names.csproj
+            Program.cs
+          O1_writer/             O1 to O4: writes the assembly and the IL
+            Program.cs
+            writer.csproj
+          O3_assembly/           O3, O4, K9
+            many.csproj
+          O3_text/               O1 to O3
+            many.ilproj
+          O5_hello/              O5, O6
+            hello.csproj
+            Program.cs
+          O7_reader/             O7, N5, N6, N10
+            Program.cs
+            reader.csproj
+          P1_loops/              P1 to P3, V8
+            loops.csproj
+            Program.cs
+          T1_tasks/              T1, T2, T5, T6
+            Late.cs
+            Program.cs
+            rasync.csproj
+          T7_loop/               T7 to T9, X6
+            loop.csproj
+            Program.cs
+          V1_unions/             V1 to V5
+            Program.cs
+            unions.csproj
+          V6_shapes/             V6, T10
+            Program.cs
+            shapes.csproj
+          V7_stored/             V7, E13, K1 to K6
+            Program.cs
+            stored.csproj
+          V9_limits/             V1, V3, V9, V10
+            limits.csproj
+            Program.cs
         run.mjs                  native comparison driver
         slice1.cs                hand-written comparison
         slice1.ts                corresponding Tsonic program
@@ -361,8 +461,8 @@ Everything else is `CIL_LINK` at the first use of the function in the program.
 ## 9. Files of a build
 
     out/cil/
-        app.csproj               the project that .NET builds
-        app.dll, app.pdb         the program as IL, with its source lines
+        Tsonic.Program.csproj    the project that .NET builds
+        Tsonic.Program.dll, .pdb the program as IL, with its source lines
         Tsonic.Runtime.dll       the runtime
         Tsonic.Patterns.dll      only with `new RegExp`
         manifest.json            entries and the versions that belong together, part 7
@@ -387,12 +487,14 @@ Everything else is `CIL_LINK` at the first use of the function in the program.
       </ItemGroup>
       <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
       <Target Name="CheckLibraries" …>     compares each assembly with its digest from the build of Tsonic
-      <Target Name="CoreCompile" …>        copies app.dll and app.pdb to where .NET expects them
+      <Target Name="CoreCompile" …>        copies the assembly and its debug file to where .NET expects them
     </Project>
 
+- **The name.** `project/project-file` has it as a constant: `Tsonic.Program`, for the project, the assembly and the native program. All other files get it from there. It cannot be `app` or the name of the package: the project of the user and the output would then have one name, .NET stops with `Ambiguous project name`, and two assemblies with one name cannot be in one program (K17).
+- Names that begin with `Tsonic.` belong to the output. If the project of the user, or an assembly that it brings, is called `Tsonic.Program`, `Tsonic.Runtime` or `Tsonic.Patterns`, `libraries/find` refuses it with `CIL_VERSION` and names it. So the names can never meet.
 - This is an ordinary project whose step for a compiler copies a file.
 - **The same libraries in both steps.** `dotnet publish` finds its libraries again and can also compile the C# files of the user again. `CheckLibraries` computes the digest of each assembly that .NET is about to use (`GetFileHash` of MSBuild) and compares it with the one that the program was checked against. A difference stops the build before the native compiler runs, with the names of the libraries. Tried with a C# library: an unchanged one, and one that was changed and changed back, pass; a changed method body is refused.
-- **The project of the user**, `app.csproj` in the root, is a library with the NuGet packages and the C# files. It is referred to only if it exists. A program without packages needs only `tsonic.json`.
+- **The project of the user**, `app.csproj` in this example, stands in the root and is a library with the NuGet packages and the C# files. It is referred to only if it exists. A program without packages needs only `tsonic.json`.
 - **Settings for the native program**, such as the platform, the size or the instructions of the processor, are in `Directory.Build.props` in the root. MSBuild finds this file by itself for every project below. `tsonic.json` has no field for them (rule B3 in [part 13](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md) of the specification).
 - `global.json` of the user selects the SDK. An SDK before 11 ends with the message of .NET itself.
 

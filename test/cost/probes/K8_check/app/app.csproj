@@ -1,0 +1,10 @@
+<!-- checked.targets is written by hand: <Checked Include="lib=..." /> with the SHA-256 of lib.dll, in an ItemGroup of a Project. -->
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><PublishAot>true</PublishAot><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
+<ItemGroup><ProjectReference Include="../lib/lib.csproj" /></ItemGroup>
+<Import Project="checked.targets" Condition="Exists('checked.targets')" />
+<Target Name="CheckLibraries" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CoreCompile" Condition="'@(Checked)' != ''">
+  <ItemGroup><Now Include="@(ReferencePath->'%(Filename)')" Path="%(ReferencePath.FullPath)" /></ItemGroup>
+  <GetFileHash Files="@(ReferencePath)"><Output TaskParameter="Items" ItemName="Hashed" /></GetFileHash>
+  <ItemGroup><Found Include="@(Hashed->'%(Filename)=%(FileHash)')" /><Missing Include="@(Checked)" Exclude="@(Found)" /></ItemGroup>
+  <Error Condition="'@(Missing)' != ''" Text="Libraries have changed since tsonic-cil build: @(Missing)" />
+</Target></Project>

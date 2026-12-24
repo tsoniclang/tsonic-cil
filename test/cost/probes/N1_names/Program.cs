@@ -1,0 +1,11 @@
+using System.Reflection; using System.Reflection.Metadata; using System.Reflection.PortableExecutable;
+// All names of the language: `src/names/core.ts` and `src/names/ambient-names.ts` of the compiler at 9b4b06f68.
+var lang = "int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64 checked reference drop finish mut Movable Copyable ImplicitlyCopyable copy is has typefn operators comptime code move replace Index Slice owned ast borrow origins unsafe Shared Weak Mutex Atomic Task Sequence AsyncSequence Error Position RegExp Unknown Match Map Set string Sendable Shareable Indexed TypeReference TypeAst BasicType ListType ArrayType MapType UnionType RecordType ClassType LaterType FieldAst ConstructorAst InputAst FunctionAst ExpressionAst InputRead FieldRead WrittenValue OperationAst".Split(' ').ToHashSet();
+int seq=0, idx=0, asy=0, total=0; var only = new List<string>();
+foreach (var f in Directory.GetFiles(args[0], "*.dll")) { var pe = new PEReader(File.OpenRead(f)); if(!pe.HasMetadata) continue; var r = pe.GetMetadataReader();
+ foreach (var h in r.TypeDefinitions) { var t = r.GetTypeDefinition(h); if ((t.Attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public) continue; var n = r.GetString(t.Name); var ns = r.GetString(t.Namespace); total++;
+  var bare = n.Split('`')[0]; if (lang.Contains(bare)) Console.WriteLine($"{ns}.{n}");
+  var names = new HashSet<string>(); foreach (var ih in t.GetInterfaceImplementations()) { var i = r.GetInterfaceImplementation(ih).Interface; if (i.Kind == HandleKind.TypeSpecification) { var b = r.GetBlobReader(r.GetTypeSpecification((TypeSpecificationHandle)i).Signature); b.ReadByte(); b.ReadByte(); i = b.ReadTypeHandle(); }
+    names.Add(i.Kind == HandleKind.TypeReference ? r.GetString(r.GetTypeReference((TypeReferenceHandle)i).Name) : r.GetString(r.GetTypeDefinition((TypeDefinitionHandle)i).Name)); }
+  if (names.Contains("IAsyncEnumerable`1")) asy++; if (names.Contains("IEnumerable`1")) { seq++; if (names.Contains("IReadOnlyList`1") || names.Contains("IList`1")) idx++; else only.Add(n); } } }
+Console.WriteLine($"{total} types; IEnumerable<T>: {seq}, of these with an index: {idx}; IAsyncEnumerable<T>: {asy}"); Console.WriteLine(string.Join(" ", only));
