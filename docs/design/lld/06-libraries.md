@@ -68,7 +68,7 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 | `object` | `Unknown` | `Unknown` |
 | `enum`, `[Flags] enum` | a class with constants, a value; with `with` and `has` | the same |
 | `struct`, such as `CancellationToken`, `DateTime`, `Vector3` | a handle without `===`, see below. A public field is a method that reads it, and one that writes it. | the same |
-| `ValueTuple`, `Tuple` | a small class with `first`, `second` and so on, or the names that the library gives. Its fields are copied one by one at the call. | the same |
+| `ValueTuple`, `Tuple` | a record of the language with `first`, `second` and so on, or the names that the library gives. The fields are moved one by one at the call. | the same |
 | delegate as an input | a function type | |
 | `T[]` | `Slice<T>`, copied; `owned<T[]>`, given away; or a handle `T_Array` | a handle, with `toList()` |
 | `ReadOnlySpan<T>`, `Span<T>` | `Slice<T>`, `mut<Slice<T>>` without a copy, section 6 | a loan, section 6 |
@@ -86,14 +86,15 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 
     declare function increase(value: mut<int32>): void;        // public static void increase(ref int value)
 
-**An `out` input is part of the result** (part 14 of the specification, section 7), so a caller needs no place with a value before. If the function gives nothing else and has one `out`, that is the result. Otherwise the result is a class with a field `returned` and one for each `out` with its name:
+**An `out` input is part of the result** (part 14 of the specification, section 7), so a caller needs no place with a value before. If the function gives nothing else and has one `out`, that is the result. Otherwise the result is a record of the language: `returned`, if the function gives something, and one field for each `out` with its name:
 
-    const p = Int32.TryParse(text);        // public static bool TryParse(string? s, out int result)
-    if (p.returned) { use(p.result); }
+    const { returned, result } = Int32.TryParse(text);        // public static bool TryParse(string? s, out int result)
+    if (returned) { use(result); }
 
-- The class has the name of the type and the method, `Int32_TryParse`, and is a `value`. If an `out` has the name `returned`, or if two overloads need different fields, the later one in the assembly is left out with the reason.
+- **Why a record**, here and for a tuple: it can be taken apart, it is a value type of .NET as `ValueTuple` is, and it needs no name, no declaration and no facts, because its rules follow from its fields. All overloads with the same fields share one type.
+- If an `out` itself has the name `returned` and the function gives something, the overload is left out with this reason. The same holds if a field would be a loan or a span, which a record cannot have.
 - An `out` that is null after a failure (`NotNullWhen`, `MaybeNullWhen`) has the type `T | null`.
-- `emit/convert` gives .NET the address of a slot and builds the object after the call.
+- `emit/convert` gives .NET the address of a slot and builds the record after the call.
 
 **A `struct` is a handle without `===`** (part 14 of the specification, section 5). Its copies are not known to be independent: it can have a private list or stand for something that belongs to a thread. Public fields are no evidence either. So neither `value` nor `identity` is stated, also for `DateTime`, `Guid` and `decimal`, because a list of types that are said to be values would derive ownership from names. An `enum` is a value: it is a number.
 
@@ -199,7 +200,7 @@ So `Encoding.GetBytes(ReadOnlySpan<char>, Span<byte>)`, `Stream.Read(Span<byte>)
 | `mut` input | the address of the place |
 | slice | the span |
 | lent result | the reference or the span as it comes. A number or a text behind a `ref readonly` is copied at once, and the result is no loan. |
-| `out` | the address of a slot; afterwards the object of the result |
+| `out` | the address of a slot; afterwards the record of the result |
 | result over 16 bytes | the ordinary result of .NET, then stored into its slot |
 | error | nothing at the call ([part 4](04-functions.md), section 11) |
 | a text from a library | is searched for half of a pair with vector instructions: 3.6 ns for a text of 20 units (X6). With one the operation fails with the error `A text of a library contains half of a surrogate pair`. In the text of an error of a library each half becomes U+FFFD ([part 4](04-functions.md), section 11). |
@@ -295,7 +296,7 @@ Who uses each function of [part 11](https://github.com/tsoniclang/tsonic/blob/ma
 
 - The inputs of these functions are not in the graph of loans. `layout/loan-demand` marks each lent one in `rows.entries` as one that needs an address, and `layout/loan-stored` knows no object for it. If the function stores such a loan, it is refused with `CIL_LIMIT` ([part 3](03-loans-and-releases.md), section 3).
 
-An error leaves such a function as the exception `Fault`. The method has the name of the function and is in the class of its module.
+An error of the language and a `throw` of the program leave such a function as the exception `Fault`. An error of a library that the program does not catch leaves it as the exception of the library, because no `catch` stands there. The method has the name of the function and is in the class of its module.
 
 ## 12. Tests
 

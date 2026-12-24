@@ -176,7 +176,7 @@
 | K14 | `uint64` to `float32` for 9,223,372,586,610,589,697 | rounds once, right | `K14_numbers` |
 | K15 | `%` with infinity, −0 and a negative dividend | as the language says | `K14_numbers` |
 | K16 | upper case of `ß`, lower case of `ΑΣ`, text of `1e21` and `1e-7` | .NET differs from the language | `K14_numbers`; the numbers in `X1_Texts` |
-| K17 | a project of the output with a name of its own beside the project of the user `app.csproj`: `publish` and run, with a call into the C# file | works. With the name `app` for both, the restore ends with `Ambiguous project name`. | not kept; tried on 2026-12-24 |
+| K17 | a project of the output with a name of its own beside the project of the user `app.csproj`: `publish` and run, with a call into the C# file | works. With the name `app` for both, the restore ends with `Ambiguous project name`. With `AssemblyName` and `PackageId` in `Directory.Build.props` it works only if the output sets both itself. | not kept; tried on 2026-12-24 |
 
 ### Counted in .NET 11
 

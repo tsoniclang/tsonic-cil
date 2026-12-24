@@ -336,7 +336,7 @@ A folder of `src` imports itself and the folders in front of it. There are no ci
 
 ## 3. What is read from Program
 
-`Program` is closed: no open type, no overload to choose, no question about ownership ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md) of the specification, section 7). It contains only what its roots reach, so everything in it is written.
+`Program` is closed: no open type, no overload to choose, no question about ownership ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md) of the specification, section 7). It contains only the functions that its roots reach, so each of them is written. The type table is the exception: it can have rows that nothing uses, also open types and classes without a layout. They give no output and no message ([part 2](02-values.md), section 12).
 
 | Question | Answer in Program | Read by |
 | --- | --- | --- |
@@ -353,6 +353,7 @@ A folder of `src` imports itself and the folders in front of it. There are no ci
 | External functions | `rows.externals`: module, name, closed application, signature, rules | `selection/links`, `emit/library` |
 | Blocks of a body | `Outline`, `written` in `program/order` | `emit/source` |
 | Numbers of slots over all bodies | `SlotSpace` of `BodyList` | `layout/loan` |
+| Can control reach what follows an operation? | `completes` in the facts of each operation. IL needs it: behind the call of a function that never returns there is no `ret`, and the end of the method must not be reachable. | `emit/body` |
 | Can an operation stand where its result is used, and is it needed at all? | `lateNesting(contents, code)`: `nests`, `spares` | `emit/source`, `emit/frame` |
 | What does a type contain? | `TypeContents` | `layout/loan-stored`, `layout/release` |
 | Where does a loan come from, and what is done through it? | `LoanFlow`, `LoanSources` | `layout/loan`, `layout/loan-demand`, `layout/loan-stored` |
@@ -474,6 +475,8 @@ Everything else is `CIL_LINK` at the first use of the function in the program.
     <Project>
       <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
       <PropertyGroup>
+        <AssemblyName>Tsonic.Program</AssemblyName>
+        <PackageId>Tsonic.Program</PackageId>
         <OutputType>Exe</OutputType>
         <TargetFramework>net11.0</TargetFramework>
         <PublishAot>true</PublishAot>
@@ -491,6 +494,8 @@ Everything else is `CIL_LINK` at the first use of the function in the program.
     </Project>
 
 - **The name.** `project/project-file` has it as a constant: `Tsonic.Program`, for the project, the assembly and the native program. All other files get it from there. It cannot be `app` or the name of the package: the project of the user and the output would then have one name, .NET stops with `Ambiguous project name`, and two assemblies with one name cannot be in one program (K17).
+- The file sets `AssemblyName` and `PackageId` itself. Otherwise a value of the user in `Directory.Build.props` would hold for both projects and give them one name again (K17).
+- **Open:** a library for callers in C# needs a name of its own, because a C# program could not use two libraries called `Tsonic.Program`. It is decided before exports are built ([`docs/work.md`](../../work.md), slice 11).
 - Names that begin with `Tsonic.` belong to the output. If the project of the user, or an assembly that it brings, is called `Tsonic.Program`, `Tsonic.Runtime` or `Tsonic.Patterns`, `libraries/find` refuses it with `CIL_VERSION` and names it. So the names can never meet.
 - This is an ordinary project whose step for a compiler copies a file.
 - **The same libraries in both steps.** `dotnet publish` finds its libraries again and can also compile the C# files of the user again. `CheckLibraries` computes the digest of each assembly that .NET is about to use (`GetFileHash` of MSBuild) and compares it with the one that the program was checked against. A difference stops the build before the native compiler runs, with the names of the libraries. Tried with a C# library: an unchanged one, and one that was changed and changed back, pass; a changed method body is refused.

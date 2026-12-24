@@ -18,7 +18,7 @@ A slice ends with a commit that builds, passes its tests and removes `(not writt
 | 8 | `Shared`, `Weak`, `Atomic`, `Mutex` | the races of `programs/threads` that need no task | W4 |
 | 9 | The loop, tasks, sequences, async sequences, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests), and the cost of an async generator | W1, W2 |
 | 10 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | W10, slices 7 and 9 |
-| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | W5 to W8, W12, W13, HLD section 7, question 2 |
+| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | W5 to W8, W12 to W14, the name of a library for C# ([part 1](design/lld/01-output.md#9-files-of-a-build)), HLD section 7, question 2 |
 | 12 | The compiler compiles itself with this backend; the native command as a `dotnet tool` | the last two proofs of [part 7](design/lld/07-command.md#7-tests) | |
 
 Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` and can be written beside the others.
@@ -50,7 +50,7 @@ Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` a
 | `src/runtime/catalog` | `Bounds` of `Fault.cs` is missing, and no test compares the two | a test in the group `runtime` |
 | `src/index` | an entry that returns a task is refused as an unknown type | `CIL_UNSUPPORTED` with the name of the feature, until slice 9 |
 | `test/programs/matrix`, `primes`, `tick` | used by no test; only `test/cost` builds native programs | the group `programs` |
-| `src/project/project-file` | gets the name of the project, `app`, from the caller | the constant `Tsonic.Program` ([part 1](design/lld/01-output.md#9-files-of-a-build)) |
+| `src/project/project-file` | gets the name of the project, `app`, from the caller | the constant `Tsonic.Program`, also as `AssemblyName` and `PackageId` ([part 1](design/lld/01-output.md#9-files-of-a-build)) |
 | `runtime/` | the folder of the runtime | `src/runtime`, as in the other backends |
 | `test/printer.test.mjs`, `test/printer/` | the name of the group | `output`, the common name; changed in part 1 and part 8 in the same commit |
 | `test/architecture/rules.ts` | the comment names sections 3 and 4 of the HLD | part 1 and part 8 |
@@ -68,7 +68,7 @@ An answer that is the same for every backend is given once, by the shared compil
 | | from where a loan comes, its uses; which loans a type contains; whether a closed type has a copy | forms of loans, copies | built: `LoanFlow`, `LoanSources`, `TypeContents`, `Program.copies` |
 | W1 | what is filled at each way out, also at a close; what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the object of a body that waits | in part 0, not built |
 | W2 | who made a task or a sequence; functions that wait and contain themselves | a sequence in the frame, a direct call of a body | in part 0, not built. An object is correct meanwhile. |
-| W3 | whether an environment outlives its function | captures in the frame | in part 0, not built. "Yes" is correct meanwhile and costs an object. |
+| W3 | whether an environment outlives its function, or is alive when the same arrow makes a second one | captures in the frame | in part 0, not built. "Yes" is correct meanwhile and costs an object. |
 | W4 | whether an owner of a `Shared` reaches another thread | plain counts | in part 0, not built. Atomic counts are correct meanwhile. |
 | W5 | which requirement of a library interface a slot of a delivery fulfils | `emit/bridge` | in part 0, not built |
 | W6 | the comparison of links and the runner of the shared cases, which `tsonic-js` has; the external functions with which a case prints; output files with bytes | no second copy here | in part 0, to be moved. The last two are not described yet. |
@@ -79,6 +79,7 @@ An answer that is the same for every backend is given once, by the shared compil
 | W11 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described yet |
 | W12 | `stateSupplies`, `stateNote`, the facts `open` and `provided` | interfaces of a library that a class of the program implements, documentation in the editor | in [part 11 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/11-interface.md), not built: the first target that needs them adds them |
 | W13 | classes of a library with type parameters, and interfaces in their heads | `List<Point>` of .NET | in part 14, section 11, not built. One class for each choice of types that a library names is described meanwhile. |
+| W14 | an `out` and a tuple become a record of the language | results of .NET with `out`, `ValueTuple` | decided on 2026-12-24. The design is ahead of part 14, section 7, which says "part of the result" and "a small class" until its text is changed. |
 
 **Not needed:** instances for each known arrow, because the native compiler compares and inlines up to three bodies (F5); a shared step for the state machine of a waiting body, because the rest is about regions of IL; a second way to pass errors (E1).
 

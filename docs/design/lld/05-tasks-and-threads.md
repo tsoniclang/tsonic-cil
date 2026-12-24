@@ -66,6 +66,7 @@ The objects are freed by the collector. No object is used again for another task
 
 - A task that waits is an object of its own, whether somebody waits for it or not. So a task that was started and not yet awaited goes on when its timer ends, and can finish what another task waits for.
 - **When a task ends** that somebody waits for, the waiting one is put into the queue of the thread. It does not run inside of the call that ended the task. So a chain of tasks that end one after the other needs one frame, and one step of the queue takes 9.7 ns (T7).
+- **The error of a task** is caught where its step is called: by the loop, and at the start of a task that becomes a value. The `catch` there is in the runtime and has the filter of [part 4](04-functions.md), section 11. The task keeps the `Fault`, and the `await` throws this object. A body that is called directly and has not waited yet has no such `catch`: its error passes to the caller as that of every call.
 - An error arrives at the `await` as an error at this place, with the operation `Await` as its edge.
 - A task has one owner and is awaited once. Its result is moved out.
 

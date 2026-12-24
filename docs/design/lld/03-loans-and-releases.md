@@ -24,13 +24,14 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 | Form | .NET | When |
 | --- | --- | --- |
 | **reference** | `T&`; `Span<T>`; a reference and the code; a reference and a number | the usual one. It can be only on the stack. |
-| **stored** | the containing object, the distance of the place from its beginning, and the length, the code or the number | the loan is, or can become, part of an object |
+| **stored** | the containing object, the distance of the place from its beginning, and the length, the code or the number, for some unions both of the last two | the loan is, or can become, part of an object |
 | **value** | the bits of `T` | a loan for reading whose address nobody needs |
 
     struct Stored<T>      { object owner; nint offset; }
     struct StoredSlice<T> { object owner; nint offset; int length; }
     struct StoredCode     { object owner; nint offset; Code code; }
     struct StoredArm      { object owner; nint offset; uint arm; }
+    struct StoredArmCode  { object owner; nint offset; uint arm; object code; }
 
 - **From stored to reference:** one addition at each use (V7). The reference is not kept.
 - **From reference to stored: impossible**, because .NET does not say in which object a reference points. So a loan that will be stored has this form from its origin on. Section 3 finds these loans before any form is chosen.
@@ -45,10 +46,29 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 
 - `x` is a plain `A`, and nowhere is there a union with its number. So the loan gets the number of `A`, which is a constant, and the reference to `x`. Nothing is copied, and the loan names the original, also for a comparison of identity.
 - From a place with a union it gets the number that stands there and the address of this arm. Nobody can change the arm while the loan lives.
-- `Widen` between two such loans does nothing, because an arm has the same number in every union ([part 2](02-values.md), section 4). `Test` compares the number. After it the reference is the loan of the arm.
 - For `A | B | null` the number 0 says that nothing is there.
+- `Test` compares the number. After it the reference is the loan of the arm.
 - It has the form of a value by question 3 of section 3, as every loan, if the whole union has at most 16 bytes and nobody needs an address.
 - `mut<A | B>` is a reference to the place with the union, because the borrower can store another arm. The language does not let it go through `Widen`.
+
+**An arm that is an interface or a function.** `s: Shape` that is already lent is an address and a `Face`, and no slot has the two words of an owned value. So the loan of a union with such an arm has a third word, the `Face` or the `Code` of the arm. It is null for the other arms:
+
+    ref struct { uint arm; ref byte value; object code; }
+
+    function wide(s: Shape): borrow<Shape | Big, s> { return s; }
+
+- The first word is the number of `Shape`, the other two are those of `s`. After the test, `value` and `code` are the loan of the arm. The number says which class `code` has, so its class is not tested.
+- A `Dot` that is lent as `Shape | Big` gets the number of `Shape`, its address and its `Face`.
+- From a place with an owned value of this arm, `Face.Lend` gives the address ([part 4](04-functions.md), section 7).
+
+**`Widen` of a loan.** An arm has the same number in every union ([part 2](02-values.md), section 4). So between two forms with a number nothing happens, except that `code` is null if only the wider one has it. The other cases are between a form with a number and one without:
+
+| From | To | Output |
+| --- | --- | --- |
+| `A` | `A \| B`, `A \| B \| null` | the number of `A` and the reference |
+| `A \| null` | `A \| B \| null` | a test of the sign of absence of section 4: the number of `A`, or 0 |
+| `A \| B \| null`, `B` excluded by a test | `A \| null` | the reference, or the sign of absence for the number 0 |
+| `A \| B`, `B` excluded by a test | `A` | the reference |
 
 **The containing object.** `emit/place` follows a place step by step and always knows the object and the distance. The object is that of the storage in which the place really is, never that of a handle or of a copy on the stack.
 
@@ -63,6 +83,8 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 | `FieldStep` of a `@reference` object | this object | that of the field |
 | `PayloadStep` of a `Shared`, of a guard | the object with the count or the lock | that of the value |
 | capture of a function whose captures are in an object | that object | that of the capture |
+| value of an interface value that is owned | what `Face.Hold` answers ([part 4](04-functions.md), section 7): the object with the data, or for a `@reference` class the object with the slot | that of the data, or that of the slot |
+| captures of a function value that is owned | the object with the captures; null without captures | that of the captures |
 | `TargetStep` of a stored loan | its object | its distance |
 | `TargetStep` of a loan that is a reference | not known. Section 3 excludes it. | |
 | module constant | a cell or a block that the initializer of the assembly makes | |
@@ -105,7 +127,7 @@ The last point goes backwards over the whole program, along the edges of `LoanFl
 | R2 | `T` is stored | every type with a loan directly in it (field, arm, `T \| null`, element of an array in place) is stored, and every loan in it that cannot be a value has the stored form |
 | R3 | a loan has the stored form | the loans that it is made from have it too, unless the step between them goes into another object. Backwards as in question 2. |
 | R4 | such a loan is made from a slot | the slot gets a cell. A slot that begins again in each round of a loop gets a new cell in each round. |
-| R5 | a function value can outlive its frame, or its slot has a cell | its captures are in an object |
+| R5 | the captures of an arrow cannot be in the frame ([part 4](04-functions.md), section 6), or the slot of the function value has a cell | its captures are in an object |
 
 **The places of R1:**
 
@@ -142,13 +164,14 @@ C# puts every variable that a lambda uses into an object. We do this only by R4 
 | --- | --- |
 | reference `V&` | the reference, null if nothing is there. .NET allows a null reference as long as nobody reads through it. |
 | value | the value `V \| null` in the form of [part 2](02-values.md), section 4 |
-| stored | the stored form, with a null object if nothing is there |
+| stored | the stored form, with a null object if nothing is there; for an interface value and a function the code is null |
 | slice | the span and a boolean, because an empty slice exists |
+| interface value, function | the same two words. Nothing is there if the `Face` or the `Code` is null. |
 | union | the number 0 if nothing is there |
 
 - **`Find` with `misses`** gives such a loan for `m.get(key)`: one search, then the reference into the entry or null. The core writes it as `Find`, a test and one of two loans; the test and the choice cost one comparison of the entry number.
 - A test for `null` compares the reference with null (`ldc.i4.0`, `conv.u`, `ceq`). After it the same reference is the loan of `V`.
-- **A loan for reading of a place with `T | null` inside** has this form too: the reference to the value inside if the place has one, else null. So `f(x: A): borrow<A | null, x> { return x; }` gives the reference to `x`, and `Widen` does nothing.
+- **A loan for reading of a place with `T | null` inside** has this form too: the reference to the value inside if the place has one, else null. So `f(x: A): borrow<A | null, x> { return x; }` gives the reference to `x`, and `Widen` does nothing. A place with `Shape | null` is tested first, and then `Face.Lend` gives the address.
 - **`mut<T | null>`** is another thing: a reference to the place, and through it the place can become empty or full.
 - A loan for change that can be missing does not exist in the language.
 
@@ -160,7 +183,7 @@ What the output has to fulfil for .NET:
 
 - a managed reference is only in a slot, an input, a result or a `ref struct`, never in an object. Section 3 gives this.
 - a reference never points behind the frame that has the place. The compiler has proved it for loans. For the address of a result ([part 4](04-functions.md), section 5) and for a temporary the backend itself is responsible.
-- `ILVerify` is expected to refuse three things that this design uses: addresses of elements without a check, stored loans, and shared bytes. It runs for the programs that have none of these.
+- `ILVerify` is expected to refuse four things that this design uses: addresses of elements without a check, stored loans, shared bytes, and references to a value whose class a second word says (functions, interface values, lent unions). It runs for the programs that have none of these.
 
 What the native compiler sees:
 
@@ -239,7 +262,7 @@ Which of the two forms is used is open: [HLD](../HLD.md), section 7. `layout/rel
 **If it does,** there is one loop for each group, with a list of pending work in the runtime (`Pending`):
 
 - An entry is an object with elements and how many are left, or a part that still has to be released. The first 8 entries are in the frame, further ones in a block that grows.
-- **The order is that of the calls** (K7): the hook of a value, then its parts, each one completely before the next. An error is kept, the rest goes on, a later error takes its place, and the last one is thrown at the end. Each entry is taken from the list before its release runs, so nothing is released twice.
+- **The order is that of the calls** (K7): the hook of a value, then its parts, each one completely before the next. An error is kept by a `catch` with the filter of [part 4](04-functions.md), section 11, the rest goes on, a later error takes its place, and the last one is thrown at the end. Each entry is taken from the list before its release runs, so nothing is released twice.
 - A chain keeps one entry. A tree with work after each child keeps one for each level.
 - The same loop closes tasks that wait for each other ([part 5](05-tasks-and-threads.md), section 6). A copy of such types uses a loop too.
 - It is up to 1.6 times slower than calls (E9 to E12).
@@ -260,6 +283,7 @@ The groups are in [part 8](08-tests.md). For this part:
 - `programs/loans` with a collection at every allocation (`DOTNET_GCStress=1`, works with the released runtime and the JIT), and natively while a second thread collects all the time.
 - `programs/releases`: for each kind of way out the order of all releases, compared with the interpreter of the compiler. An error followed by two releases that fail, in one function, through 50 calls and while a task closes. A conditional move in alternate rounds of a loop. A replacement whose release fails, followed by a second one. Both orders of acquisition with a shared end. A result that nobody gets, with and without a handler, also in a finalizer.
 - `programs/releases`: a chain, a tree and a deep tree with work after each child, by the decision of section 9.
-- `programs/loans`: slices and `split` of an array in place whose elements have a loan; a loan of a constant in a `Shared`, a `Mutex`, a `@reference` object, a task and across an `await` and a `yield`; `borrow<A | B>` from an `A`, from a union and from a wider one, with a comparison of identity against the original.
+- `programs/loans`: slices and `split` of an array in place whose elements have a loan; a loan of a constant in a `Shared`, a `Mutex`, a `@reference` object, a task and across an `await` and a `yield`; `borrow<A | B>` from an `A`, from a union and from a wider one, with a comparison of identity against the original. The same with arms that are an interface or a function, from a lent and from an owned value; each row of the table for `Widen`, with and without a value.
+- `programs/loans`: an owned interface value of a class and of a `@reference` class, lent into an element of a list. Arrows that a loop puts into a list and that are called after it, each with its own captures.
 - `libraries`: a C# function with a `ref` input changes the variable of the program, and one that returns a `ref` or a `Span` gives the place itself.
 - `cases`: the shared cases with a recorded order of releases.

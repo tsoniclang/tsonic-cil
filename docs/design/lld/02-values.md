@@ -100,7 +100,7 @@ A value type with a number for the active arm and storage for the arms.
 - **Arms with their own fields** if all of them together take at most 32 bytes. The native compiler does not keep a value in registers if its fields overlap (V3, V4).
 - **Arms that share bytes** if they take more (V5, V6). .NET does not allow that a reference and a number stand at the same offset (V11). So only arms with references at the same offsets share: they form one group, and each group has its own bytes.
 - If all arms are texts, handles, lists or objects, the union still has a number. A test of the .NET type would be slower and would not tell two arms with the same .NET type apart, such as two closed library types that are one here.
-- A loan of an arm is a reference to its bytes, which have the form that the arm type has alone. A loan of the whole union for reading is the number and this reference ([part 3](03-loans-and-releases.md), section 2).
+- A loan of an arm is a reference to its bytes, which have the form that the arm type has alone. For an arm that is an interface or a function it has the code too, as for every owned value of this type. A loan of the whole union for reading is the number and this loan ([part 3](03-loans-and-releases.md), section 2).
 - `Unknown` as an arm is one `object` with its own number. A text inside of it is not the arm `string`.
 - A union with an arm that is a `ref struct` is one too, and has one field for each arm. If the union is stored, all its arms are, and it is an ordinary value type.
 - `Widen` between two unions copies the number and the bytes of the arms that both have. The payload is written before the number.
@@ -115,7 +115,7 @@ In place, the type is a value with `InlineArray`. Up to 4 elements it is a value
 
 - In place is faster than a block at every size that was measured if the result is written directly to its destination, and slower if .NET returns it (A1 to A7).
 - **Why there is a limit.** A move of 4 KB takes 43 ns and one of 16 KB 190 ns (V9). A thread of the pool has a stack of 1.5 MB. And .NET refuses a value type of 64 KB as an element (V10).
-- **The size** is computed from the inner type to the outer one, and every loan counts with the largest form that it can get: 24 bytes for a slice, a function, an interface value or a union, 16 for every other one. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
+- **The size** is computed from the inner type to the outer one, and every loan counts with the largest form that it can get: 32 bytes for a union with an arm that is an interface or a function, 24 for a slice, a function, an interface value or another union, 16 for every other one. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
 - An inner array that is a block counts as one reference in the outer one. An array type is in place or a block in the whole program.
 - **A class or a record that is larger than 32 KB** with this rule: its array types over 64 bytes become blocks, everywhere in the program. This is repeated until none is larger. Marks are only added, so it ends. If one still has 64 KB or more, the program is refused with `CIL_LIMIT`.
 - **Elements with a loan** can be in both forms. In place they can be a `ref struct`, if no slice of them exists. In a block they are stored values.
@@ -254,10 +254,11 @@ A small value can still own a counted handle. So the size alone never decides th
     }
 
 1. `shape` says for each closed type which parts it has in place, which behind a reference, and which are not supported yet. A type is measured only if it is supported.
-2. `size` computes from the inner types to the outer ones with a list of work and no recursion: each type once, when all types inside of it are ready. A field of the same type twice counts twice. The time is proportional to the types and their fields.
-3. Each field is aligned first, then added, and the whole is rounded up to the largest alignment. An object, a block and a managed reference take 8 bytes. Every addition and multiplication is compared with the room that is left below 65,536 before it is made. A type that is too large is marked, and so is every type that refers to it, also through a loan.
-4. `sizeDiagnostic` in `selection/diagnostic` looks for the first use of a marked type: instances and arrows in their order, with inputs, result and slots, then external functions, then constants of modules. It gives `CIL_LIMIT` at the declaration of the slot, or at that of the function or constant. A type that nothing uses is no error.
-5. When all forms are chosen, the sizes are computed again and compared with those that decided about the arrays. A larger one is a defect of the backend and stops the build before anything is written.
+2. A row of the type table that nothing uses can be open or have no layout. `shape` goes through the whole table and gives such a row the answer "none". It gets no .NET type and no message, and it decides nothing about another type.
+3. `size` computes from the inner types to the outer ones with a list of work and no recursion: each type once, when all types inside of it are ready. A field of the same type twice counts twice. The time is proportional to the types and their fields.
+4. Each field is aligned first, then added, and the whole is rounded up to the largest alignment. An object, a block and a managed reference take 8 bytes. Every addition and multiplication is compared with the room that is left below 65,536 before it is made. A type that is too large is marked, and so is every type that refers to it, also through a loan.
+5. `sizeDiagnostic` in `selection/diagnostic` looks for the first use of a marked type: instances and arrows in their order, with inputs, result and slots, then external functions, then constants of modules. It gives `CIL_LIMIT` at the declaration of the slot, or at that of the function or constant. A type that nothing uses is no error.
+6. When all forms are chosen, the sizes are computed again and compared with those that decided about the arrays. A larger one is a defect of the backend and stops the build before anything is written.
 
 `project/emission` asks for this after the links and before the tree.
 

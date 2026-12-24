@@ -120,17 +120,24 @@ A function is a static method. The receiver is the first input. The order of the
 
 **Captures in the frame.** The captures are a value in the frame of the function that makes the arrow, and the function value has a reference to it. Nothing is allocated (F8). This is right if
 
-1. neither the function value nor a copy or a part of it can exist after this call has ended (an answer that `Program` does not give yet, [`docs/work.md`](../../work.md), section 3; without it the answer is no); and
+1. neither the function value nor a copy or a part of it can exist after this call has ended; and
 2. it is not replaced through an input for change (`replaced` of `LoanFlow`), and its slot is written once each time its scope runs; and
-3. its slot has no cell and no stored loan (rule R5 of [part 3](03-loans-and-releases.md)).
+3. its slot has no cell, and nobody has a stored loan of it ([part 3](03-loans-and-releases.md), section 3); and
+4. no second captures of the same arrow are alive when these are made, because the frame has one place for them. This includes that the value is not put into a list, a map, a field, another capture or an arm: there it has the owned form.
+
+`Program` does not answer 1 and 4 yet ([`docs/work.md`](../../work.md), section 3). Without an answer the captures are in an object.
 
 So `each(items, (x) => { total += x; })` allocates nothing, although the input is `mut<(x: int32) => void>`: `each` calls it and does not replace it.
+
+Condition 4 excludes the following loop, although no function value outlives the call. Every round has captures of its own, and all of them are alive together:
+
+    for (…) fs.add(move((): int32 => k));      // fs is a local list, called after the loop
 
 **Captures in an object.** Every other arrow. The object is one of our own, with the captures as its value. Loans in it are values or stored loans. A function without captures has none.
 
 **Known bodies.** With `ValueTarget.known` the call goes to the method directly (F9), with the captures as its first input. The value itself is still evaluated, in its place in the order.
 
-**Release.** `Code` has a second method `Drop(object captures)`, if any body of this type owns something that has a release. The object knows its class, so a value that is lent needs no information about it.
+**Release.** `Code` has a second method `Drop(ref byte captures)`, if any body of this type owns something that has a release. It gets the reference that a call gets, so it is the same for captures in the frame and in an object. The method of an arrow whose captures own nothing does nothing. A value that is lent is not released.
 
 ## 7. Interface values
 
@@ -139,12 +146,13 @@ So `each(items, (x) => { total += x; })` allocates nothing, although the input i
 
 Each `Delivery` gives one sealed class of `Face`, with one method for each function of the interface, and one object. An owned value is in an object of its own, a `@reference` object is used as it is.
 
-`Face` has two methods more, for a value that is owned. The functions of the program call them and never ask which class it is:
+`Face` has three methods more, for a value that is owned. The functions of the program call them and never ask which class it is:
 
 | Method | Answer |
 | --- | --- |
 | `ref byte Lend(ref object value)` | the address for the lent form. For a class that is a value it is that of the data in the object. For a `@reference` class it is that of the field `value` itself, because its functions take the slot with the reference. |
-| `void Drop(object value)` | releases the value: its hook and its parts. It exists if one of the classes of this interface has something to release. |
+| `object Hold(object value, object holder, nint slot, out nint offset)` | the object and the distance for a stored loan. The slot with the owned value lies in `holder` at the distance `slot`. For a class that is a value the answer is the object with the data and the distance of the data; for a `@reference` class it is `holder` and the distance of the field `value`. It exists if a value of this interface is lent in the stored form. |
+| `void Drop(object value)` | releases the value: its hook and its parts. It exists if one of the classes of this interface has something to release. An interface value that only lends its object is a loan, and the plan has no release for it. |
 
     const o: Shape = b ? new Tile(1) : new Dot(2);      // Tile is a `@reference` class, Dot is not
     read(o);                                            // `Lend`, then the call
@@ -219,7 +227,8 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 - **Checks** of an index, a divisor, a shift, a conversion are a comparison, and a call that never returns, with the place as path, line and column. The call stands beside the check, so open values on the stack do not have to be saved. The native compiler moves it to the end of the method, because a `throw` follows it. Each error of the language has a method in `Fault` with its fixed text.
 - **`new Error(text)`** is a `Fault` with this text and without a place. **`error.message`** reads its field. It copies nothing and runs no code of a library. `throw error` with a caught error throws the same object again.
 - **An error of a library** needs no region around the call, which would cost 2 ns for each call, because it prevents inlining (E5, E8). The exception is turned into a `Fault` by the **filter** of the handler that catches it. .NET runs filters at the moment of the throw, before any `fault` or `finally` region on the way. So the text is read when the error arrives (K12). Half of a pair in it becomes U+FFFD. If the library fails while its text is read, the text is the name of the exception class. A filter must not fail, because .NET would then ignore the handler.
-- **Every `catch` region has this filter**: that of a handler, that which keeps an error in `pending`, that around the cleanup of a return ([part 3](03-loans-and-releases.md), section 8), and that of the entry. So the text is always the one at the throw, and none of them takes what the next point excludes.
+- **Every `catch` region has this filter**: that of a handler, that which keeps an error in `pending`, that around the cleanup of a return ([part 3](03-loans-and-releases.md), section 8), that of the list of pending work (part 3, section 9), that around the step of a task ([part 5](05-tasks-and-threads.md), section 4), and that of the entry. So the text is always the one at the throw, and none of them takes what the next point excludes.
+- **The `Fault` that the filter has made waits in a local of the method**, one for each `catch`. A field of the thread would not do: a release on the way can catch an error itself. If a release fails on the way, .NET runs the filter again for the new error, and the local gets that one.
 - `finally` and releases never see which kind of exception passes.
 - **Not caught:** a lack of memory, a stack that is too deep, and a broken assembly. The filter answers no for them. They end the program.
 - **An uncaught error** writes `Error: ` with the text, and the place if there is one, to the error output, and the exit code is 1 ([part 5](05-tasks-and-threads.md), section 11).

@@ -31,7 +31,7 @@ The tests run after a piece of work is written, not after each change.
 
 **What each kind of proof shows.** A test shows that a form works. That the design holds, and that a rule is checked in the right place, is shown by reading the source.
 
-**The depth of the stack** is checked by the printer for every method it writes. `ILVerify` runs for the programs without the three things that it refuses ([part 3](03-loans-and-releases.md), section 5).
+**The depth of the stack** is checked by the printer for every method it writes. `ILVerify` runs for the programs without the four things that it refuses ([part 3](03-loans-and-releases.md), section 5).
 
 ## 3. Shared cases
 
