@@ -180,7 +180,7 @@ The language has no way to start a thread, and this backend adds none. The const
 - **`Start.Uncaught`** writes out what is in the output buffer, then `Error: ` with the text to the error output, and the line `    at path:line:column` if the error has a place. The exit code is 1.
 - **A wait that nothing can end.** If the task of `main` has not ended, the queue is empty and no source is registered, no entry can ever come. `Start.Run` ends this with an error through the same `catch`. The three are tested under the lock of the queue. There is no time limit.
 - The start never blocks on a task of .NET whose continuation needs this loop.
-- **An exported async function** ([part 6](06-libraries.md), section 11) needs a loop on the calling thread. Without one the call ends with an error that says so, before anything of the body runs.
+- **An async function for callers in C#** is refused with `CIL_EXPORT` at first ([part 6](06-libraries.md), section 11). When it is supported, it needs a loop on the calling thread. Without one the call ends with an error that says so, before anything of the body runs.
 - A library has no entry method.
 
 ## 12. Tests
