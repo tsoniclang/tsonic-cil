@@ -1,6 +1,6 @@
 # Tsonic for .NET
 
-This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to native programs with .NET 11. It is not finished. The [design](docs/design/README.md) describes what it does, and [part 7](docs/design/07-tests-and-work.md) in which order it is built.
+This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to native programs with .NET 11. It is not finished. The [design](docs/design/HLD.md) describes the finished backend, and its section 6 says what exists. The order of the work is in [docs/work.md](docs/work.md).
 
 ## Build and test
 

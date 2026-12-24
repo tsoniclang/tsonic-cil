@@ -32,8 +32,8 @@ const rootFiles = ["package.json", "package-lock.json", "global.json"];
 const code = /\.(?:ts|mjs|js|cs|csproj)$/;
 
 function listing(design) {
-    const start = design.indexOf("## 6. Directory structure");
-    assert.ok(start >= 0, "HLD has no section 6");
+    const start = design.indexOf("## 1. Directory structure");
+    assert.ok(start >= 0, "Part 1 has no list of files");
     const written = [], planned = [], folders = [], path = [];
     let inside = false;
     for (const line of design.slice(start).split("\n")) {
@@ -50,7 +50,7 @@ function listing(design) {
         if (name.endsWith("/")) {
             path.push(name);
             folders.push(full);
-        } else if (line.trimEnd().endsWith("*(not written yet)*")) {
+        } else if (line.trimEnd().endsWith("(not written yet)")) {
             planned.push(full);
         } else {
             written.push(full);
@@ -88,7 +88,7 @@ test("the rules refuse a later folder, a frontend typing import, the table write
 });
 
 test("the files are the ones in the design, and no file is too long", async () => {
-    const { written, planned, roots } = listing(await readFile("docs/design/HLD.md", "utf8"));
+    const { written, planned, roots } = listing(await readFile("docs/design/lld/01-output.md", "utf8"));
     assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
     const actual = new Set();
     for (const file of rootFiles) if (existsSync(file)) actual.add(file);
