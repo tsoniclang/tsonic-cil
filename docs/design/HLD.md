@@ -13,7 +13,9 @@ The backend turns a checked `Program` of the shared compiler into a program for 
 
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate JavaScript, Node or another target. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
-What follows from it here:
+**Second condition: the tools of the platform build.** It is that of the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md#second-condition-the-tools-of-the-platform-build). For this backend the tools are `dotnet` and NativeAOT.
+
+What follows from native first here:
 
 1. **Compared with C#.** For each form there is a program that a good C# programmer writes by hand. Ours must not take more time or memory than that one. Where it does, the text says so.
 2. **Values stay values.** A class is a value type, a small array stands in its place, a loan is a managed reference. An object is made only where the program itself needs one: a `@reference` class, a list, a map, a `Shared`, a function that leaves its frame, a task that really waits.
@@ -145,7 +147,7 @@ The other parts describe the finished backend. This table says what exists. Stat
 | 8 failure | failures of the language end the program with a text and a place | `throw`, `try`, `catch`, `finally`, errors of libraries |
 | 9 concurrency, 15 loops and async | | tasks, sequences, async sequences, the loop, an entry that waits, `Shared`, `Weak`, `Atomic`, `Mutex` |
 | 11 interface, 13 modules, 14 descriptions | links written by hand | the reader of assemblies, C# files, exports |
-| 16 libraries of ours | | see section 7 |
+| 16 libraries of ours | | libraries of their own for this platform, which cover `node:` and `js:` |
 | 17 arrays | | lists, slices, `split`, `exchange` |
 | 18 text and maps | texts as values, `===`, constants | every other operation of a text, positions, maps, sets |
 | 19 regular expressions | | everything |
@@ -182,14 +184,3 @@ The release of a node releases the next one. If each release calls the next, a c
 | what a programmer has to do | nothing | release long chains in a loop of their own |
 
 Recommendation: promise it. The decision holds for every target. Until then nothing is built that excludes one of the two.
-
-**2. `node:` and `js:` outside of JavaScript.** Parts 13, 16 and 21 of the specification plan these libraries for every target:
-
-    import { readFileSync } from "node:fs";
-
-| | Rebuild them for this target | Leave them out here |
-| --- | --- | --- |
-| a program for several targets | one import | one small file for each target, which uses the library of its platform |
-| cost | a second library with the behaviour of Node, kept up for each target | none; parts 13, 16 and 21 change, and our own command gets one file for each target |
-
-Recommendation: leave them out, as "native first" says.

@@ -11,14 +11,14 @@ A slice ends with a commit that builds, passes its tests and removes `(not writt
 | 1 | `metadata` for writing, tree, printer, project file. Numbers with their checks, truth values, texts as values, functions, branches, loops, classes, fields, loans as references, constants of modules, results at an address, failures of the language, external functions with links written by hand. **Done**, with the corrections of [section 2](#2-corrections-of-the-code). | | |
 | 2 | The present shared compiler. Refusals with code and place, comparison of links with the signature, `mut` inputs and lent results of external functions. | every shared case is emitted or refused with `CIL_UNSUPPORTED` at a place; the cases that run today still run | |
 | 3 | Native programs in the suite, the catalog against the runtime | the cases that run and `test/programs` pass with NativeAOT | |
-| 4 | Releases, hooks, flags, regions, `throw`, `try`, `catch`, `finally`, errors with their text | the order of releases is that of the interpreter, natively and with the JIT | HLD section 7, question 1, for types that contain themselves |
+| 4 | Releases, hooks, flags, regions, `throw`, `try`, `catch`, `finally`, errors with their text | the order of releases is that of the interpreter, natively and with the JIT | HLD section 7, for types that contain themselves |
 | 5 | Absence, unions, fixed arrays, records, destructuring, copies by arm, constants with parts, numbers as text | the shared cases about them | |
 | 6 | Function values, interface values. What needs a stored loan is refused. | the shared cases about them | W3 |
 | 7 | Lists, slices, `split`, `exchange`, text with positions, maps, sets, `for…of` over all of these and `Indexed`; stored loans | the shared cases about them, the cost against C#, and the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans, with collections. Those with a `Shared` or a `Mutex` follow in slice 8, those with tasks in slice 9. | W10 |
 | 8 | `Shared`, `Weak`, `Atomic`, `Mutex` | the races of `programs/threads` that need no task | W4 |
 | 9 | The loop, tasks, sequences, async sequences, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests), and the cost of an async generator | W1, W2 |
 | 10 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | W10, slices 7 and 9 |
-| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | W5 to W8, W12 to W14, the name of a library for C# ([part 1](design/lld/01-output.md#9-files-of-a-build)), HLD section 7, question 2 |
+| 11 | Reader of assemblies, C# files, `Unknown`, delegates, bridges, manifest, command, exports | `tsonic-cil build` builds a program that uses `"System.IO"` and a small package | W5 to W8, W12 to W14, the name of a library for C# ([part 1](design/lld/01-output.md#9-files-of-a-build)) |
 | 12 | The compiler compiles itself with this backend; the native command as a `dotnet tool` | the last two proofs of [part 7](design/lld/07-command.md#7-tests) | |
 
 Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` and can be written beside the others.
