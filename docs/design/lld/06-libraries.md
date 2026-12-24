@@ -51,9 +51,9 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 ## 4. Names
 
 - **The id** of a type is the assembly that defines it, namespace, name and number of type parameters: `System.Runtime!System.IO.File`. The id of a member adds its name and .NET signature. If the assembly that the project refers to only forwards the type, the link keeps both: the one that forwards, which stands in our assembly, and the one that defines.
-- Names are not changed. A generic type has the number of its parameters behind its name, `List_1<T>`, because .NET can have several types with one name.
+- Names are not changed. A generic type is `List<T>`. If one namespace has several types with this name and a different number of parameters, those with parameters get the number: `Comparer` and `Comparer_1<T>`.
 - A name that Tsonic cannot write is left out with the reason.
-- **Ambient modules.** Part 16 of the specification, rule M5, sets a limit: `"System"` has a type `Index`, `"System.Threading"` a `Mutex`, and `"System.Threading.Tasks"` a `Task`. These three can never be ambient (N1). A small module of the project can pass on what is wanted: `export { Console, DateTime } from "System"`.
+- **Ambient modules.** Part 16 of the specification, rule M5, sets a limit: a namespace with a type that has a name of the language can never be ambient. In .NET 11 these are `"System"` (`Index`), `"System.Threading"` (`Mutex`), `"System.Threading.Tasks"` (`Task`), `"System.Text.RegularExpressions"` (`Match`) and `"System.Reflection.Metadata"` (`TypeReference`) (N1). The reader has no list of them: the shared compiler asks for the names of the language and finds them. A small module of the project can pass on what is wanted: `export { Console, DateTime } from "System"`.
 
 ## 5. Forms
 
@@ -67,11 +67,14 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 | `T?`, or no statement about null | `T \| null` | `T \| null` |
 | `object` | `Unknown` | `Unknown` |
 | `enum`, `[Flags] enum` | a class with constants, a value; with `with` and `has` | the same |
-| `struct`, such as `CancellationToken`, `DateTime`, `Vector3`, `ValueTuple` | a handle without `===`, see below. A public field is a method that reads it, and one that writes it. | the same |
+| `struct`, such as `CancellationToken`, `DateTime`, `Vector3` | a handle without `===`, see below. A public field is a method that reads it, and one that writes it. | the same |
+| `ValueTuple`, `Tuple` | a small class with `first`, `second` and so on, or the names that the library gives. Its fields are copied one by one at the call. | the same |
 | delegate as an input | a function type | |
 | `T[]` | `Slice<T>`, copied; `owned<T[]>`, given away; or a handle `T_Array` | a handle, with `toList()` |
 | `ReadOnlySpan<T>`, `Span<T>` | `Slice<T>`, `mut<Slice<T>>` without a copy, section 6 | a loan, section 6 |
-| `ref`, `out` | `mut`: a reference to the place of the caller | a loan |
+| `ref` | `mut`: a reference to the place of the caller | a loan for change |
+| `ref readonly` | a loan for reading, as a reference | a number or a text is copied; everything else is a loan |
+| `out` | no input | part of the result, see below |
 | `in` | a loan for reading, as a reference | |
 | `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` | left out until `protocol` exists ([part 5](05-tasks-and-threads.md), section 9) | the same |
 | `IAsyncEnumerable<T>` | | left out |
@@ -82,6 +85,15 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 **A `mut` input is the place itself.** The function gets the managed reference and sees and changes the variable of the program. This holds for every type, also for a small number:
 
     declare function increase(value: mut<int32>): void;        // public static void increase(ref int value)
+
+**An `out` input is part of the result** (part 14 of the specification, section 7), so a caller needs no place with a value before. If the function gives nothing else and has one `out`, that is the result. Otherwise the result is a class with a field `returned` and one for each `out` with its name:
+
+    const p = Int32.TryParse(text);        // public static bool TryParse(string? s, out int result)
+    if (p.returned) { use(p.result); }
+
+- The class has the name of the type and the method, `Int32_TryParse`, and is a `value`. If an `out` has the name `returned`, or if two overloads need different fields, the later one in the assembly is left out with the reason.
+- An `out` that is null after a failure (`NotNullWhen`, `MaybeNullWhen`) has the type `T | null`.
+- `emit/convert` gives .NET the address of a slot and builds the object after the call.
 
 **A `struct` is a handle without `===`** (part 14 of the specification, section 5). Its copies are not known to be independent: it can have a private list or stand for something that belongs to a thread. Public fields are no evidence either. So neither `value` nor `identity` is stated, also for `DateTime`, `Guid` and `decimal`, because a list of types that are said to be values would derive ownership from names. An `enum` is a value: it is a number.
 
@@ -95,7 +107,9 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 - A method that .NET does not mark as `readonly` can change the value in its place and takes the receiver by `mut`: `hash.Add(1)` with a `HashCode`.
 - Its own comparison is described from its exact metadata: `Equals` with an input of the same type, and `op_Equality` under this name if there is no such `Equals`.
 
-**Members** have the forms of part 14, section 7. A receiver of an extension method is the first input. `params` is one overload with a list and those with 0 to 3 values. A generic method is called with the closed types of the program; `List_1<Point>` of .NET holds our `Point` without a conversion, because it is a .NET value type.
+**Members** have the forms of part 14, section 7. A receiver of an extension method is the first input. `params` is one overload with a list and those with 0 to 3 values. A generic method is called with the closed types of the program.
+
+**Generic classes of a library.** Part 14 of the specification does not support a class with type parameters yet: every operation with one is LINK10. Until it does, the reader describes one class without parameters for each choice of types that the signatures of the library name: `IEnumerable_string` for the result of `File.ReadLines`. A program cannot choose a type of its own. When it is supported, `List<Point>` holds our `Point` without a conversion, because it is a .NET value type. A result `List<T>` for a `T` that the caller of a method chooses is left out until then.
 
 **Left out, besides what part 14 names:** what has `RequiresDynamicCode`, `RequiresUnreferencedCode` or `RequiresAssemblyFiles` (N10), default members of interfaces that a program would have to call without the type, and classes that a program would have to derive from.
 
@@ -108,15 +122,18 @@ Marks for unsafe members are read from the file for compiling. The assemblies of
 | `copies` | never stated, because it is about an `owner`, and .NET has none |
 | `requires` | `nothing`, a text, or the operation is left out: see below |
 | `escapes` | the rules for references of C# 11 and later, see below |
-| `writes` | `ref`: contents and replace. `out`: replace after success. `in`: none. |
+| `writes` | `ref`: contents and replace. `in`: none. An `out` is no input. |
 | `fails` | yes. .NET does not say it. |
 | `ends` | no, if `DoesNotReturn` |
 | `accepts` | `native` |
+| `reenters` | yes, because .NET says nothing about it. The frontend does not hand it on. |
+| `open` | yes for an interface if a program can write each of its functions: none is `static abstract`, internal or without a form |
+| `provided` | yes for a function of an interface with a body of its own (default member) |
 | `calls` | the careful values, because .NET says nothing better: later, on any thread, overlapping. Part 14 of the specification does not support a call on another thread yet. **So until then no function of the program can be passed to .NET**, except to a C# file whose `rules.json` states that it is called on the same thread. |
 | `sendable`, `shareable` | no for every handle. An `enum` is a number. |
 | `thread` | the thread of the program: every object that the program makes is made there, and a handle cannot leave it. `any` needs a `rules.json`, or an entry in `libraries/guarantees` with the sentence of the documentation that allows calls from every thread. |
 | `keeps` | yes, except for `ref struct` and references |
-| `contains` | the type parameters, for a generic class |
+| `contains` | the type parameters, for a generic class when they are supported |
 
 **Three questions about memory** are asked one after the other. An answer to one says nothing about the others.
 
@@ -181,10 +198,11 @@ So `Encoding.GetBytes(ReadOnlySpan<char>, Span<byte>)`, `Stream.Read(Span<byte>)
 | input that is lent for reading | the value, or its address if .NET takes `in` or `ref readonly` |
 | `mut` input | the address of the place |
 | slice | the span |
-| lent result | the reference or the span as it comes; never a copy of what it refers to |
+| lent result | the reference or the span as it comes. A number or a text behind a `ref readonly` is copied at once, and the result is no loan. |
+| `out` | the address of a slot; afterwards the object of the result |
 | result over 16 bytes | the ordinary result of .NET, then stored into its slot |
 | error | nothing at the call ([part 4](04-functions.md), section 11) |
-| a text from a library | is searched for half of a pair, which becomes U+FFFD, with vector instructions: 3.6 ns for a text of 20 units (X6) |
+| a text from a library | is searched for half of a pair with vector instructions: 3.6 ns for a text of 20 units (X6). With one the operation fails with the error `A text of a library contains half of a surrogate pair`. In the text of an error of a library each half becomes U+FFFD ([part 4](04-functions.md), section 11). |
 | a list as `T[]` | a copy of the elements. With `move`, the block itself if it is full. |
 | `T[]` from a library as a list | a copy, because the library can keep it |
 
@@ -231,7 +249,7 @@ A value with one `object`. No place in it says what it is; the object does.
 
 | Written | .NET | |
 | --- | --- | --- |
-| `asString()` | a test for `string` | with the check for half pairs |
+| `asString()` | a test for `string` | with the check for half pairs, which fails as in section 7 |
 | `asBoolean()` | a test for `bool` | |
 | `asNumber<N>()` | a test for each of the ten number types of the language, then whether the number fits `N` exactly | `decimal`, `Half`, `char` and an `enum` are values of the library and give `null` |
 | `isAbsent()` | the reference is null | |
@@ -255,12 +273,12 @@ Who uses each function of [part 11](https://github.com/tsoniclang/tsonic/blob/ma
 | `omitItem`, `omittedInput` | reader | the reason from part 14, section 7. Inputs with a form get their type. `never` is stated only where it is proved that nothing can make the type: for pointers, and for a `ref struct` without a form that no described function returns. |
 | `nameItems`, `nameItem` | reader | for a file with a C# file beside it: each declaration gets the id of the method in the compiled assembly |
 | `stateFact` | reader | the facts of section 6 |
-| `stateWrites` | reader | `ref`, `out` |
+| `stateWrites` | reader | `ref` |
 | `stateCalls` | nobody for libraries | the careful values hold. A `rules.json` can state better ones. |
 | `stateRequires`, `stateThread` | reader | `nothing` or a text; `program`, or `any` with its evidence |
-| `stateContains` | reader | for each handle: its type parameters, or `nothing` |
-| `stateSupplies` | reader | the method for each requirement, from the table of implemented methods. No row if one of these methods has a condition; then the class does not implement the interface. |
-| `stateNote` | reader | the first sentence of the XML documentation, if the file is there |
+| `stateContains` | reader | for each handle: `nothing`, and its type parameters when they are supported |
+| `stateSupplies` (not in the compiler yet) | reader | the method for each requirement, from the table of implemented methods. No row if one of these methods has a condition; then the class does not implement the interface. |
+| `stateNote` (not in the compiler yet) | reader | the first sentence of the XML documentation, if the file is there |
 | `stateCondition`, `stateRelease`, `stateUses`, `stateText`, `stateNumber`, `stateTruth` | nobody | .NET has no owners in the sense of part 14, and `enum` for constants |
 
 **Functions for callers in C#.** The settings of the target name them ([part 7](07-command.md), section 2). `selection/exports` checks that each has a form for C#:
@@ -274,6 +292,8 @@ Who uses each function of [part 11](https://github.com/tsoniclang/tsonic/blob/ma
 | a list as a result | the block, with exactly its elements |
 | an input that is `owned` and has something to release | refused: C# would have to give it up |
 | function and interface values, unions, tasks, sequences | refused with `CIL_EXPORT` until a caller needs them |
+
+- The inputs of these functions are not in the graph of loans. `layout/loan-demand` marks each lent one in `rows.entries` as one that needs an address, and `layout/loan-stored` knows no object for it. If the function stores such a loan, it is refused with `CIL_LIMIT` ([part 3](03-loans-and-releases.md), section 3).
 
 An error leaves such a function as the exception `Fault`. The method has the name of the function and is in the class of its module.
 

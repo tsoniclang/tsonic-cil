@@ -59,7 +59,7 @@
 
 **Records.** `Program` has one `RecordLayout` for each closed record type, with the same fields and positions wherever it is used, also in another module. Each becomes one value type of the assembly, in the module that has it first in the order of `Program`. Its name is the text of the type ([part 1](01-output.md), section 6). All rules for classes hold for it: size, `ref struct`, copies, releases, absence. It has no methods.
 
-**A field that several members have.** `x.age` for `x: Cat | Person` is one place, a `SharedStep`. If the field has the same offset in all remaining members, the place is this offset and there is no test. Otherwise a `switch` on the number of the arm gives the address once, for a read or for a loan. `layout/union` puts fields that a program reads in this way at the same offset where the arms have fields of their own and the size does not grow.
+**A field that several members have.** `x.age` for `x: Cat | Person` is one place, a `SharedStep`. If the field has the same offset from the beginning of the union in all remaining members, the place is this offset and there is no test. For a loan of the union the offset from the beginning of the arm counts. Otherwise a `switch` on the number of the arm gives the address once, for a read or for a loan. No field is moved for this: an arm has the form of its class.
 
 **A `struct` of a library** has no visible fields in Tsonic and still has contents. `shape` takes its .NET type from the link and never from the empty list of fields. Its real fields are read from the assembly that the native compiler uses, whose digest is compared again before that compiler runs. A reference assembly does not list them completely. If there is only that one, the size is **unknown**:
 
@@ -75,10 +75,12 @@
 | `T` | `T \| null` |
 | --- | --- |
 | `string`, `@reference` class, handle, `Shared`, `Weak`, `Mutex`, `Task`, `Error`, `RegExp`, `Match` | the same type. Nothing is there if it is null. |
+| fixed array that is a block | the same type. Nothing is there if the block is null. |
+| `Sequence`, `AsyncSequence` | the same type, always as an object ([part 5](05-tasks-and-threads.md), section 3). Nothing is there if it is null. |
 | list, map, set, `Position` | the same type. Nothing is there if its block, its heads or its text is null. An empty list has a block and an empty map has heads. |
 | function value, interface value | the same type. Nothing is there if the object with the **code** is null. A function without captures has null for the captures and exists. |
 | a class or a record with a field, also inside of a field, that is one of the types above and not itself `T \| null` | the same type, with the first such field as the sign |
-| number, boolean, `Unknown`, union, `struct` of a library, every other value | `Nullable<T>` of .NET |
+| number, boolean, `Unknown`, union, fixed array in place, `struct` of a library, every other value | `Nullable<T>` of .NET |
 | a type that is a `ref struct` | a `ref struct` with a boolean and the value, because `Nullable` cannot hold it |
 
 - **A field is a sign only with a proof**: every value of `T` that exists has a reference in exactly this field. `absence` answers with the path to the field, or with "none". A `struct` of a library never has one, because its default value exists and has only zeros: `DateTime | null` tells the first moment of the calendar apart from nothing.
@@ -98,7 +100,7 @@ A value type with a number for the active arm and storage for the arms.
 - **Arms with their own fields** if all of them together take at most 32 bytes. The native compiler does not keep a value in registers if its fields overlap (V3, V4).
 - **Arms that share bytes** if they take more (V5, V6). .NET does not allow that a reference and a number stand at the same offset (V11). So only arms with references at the same offsets share: they form one group, and each group has its own bytes.
 - If all arms are texts, handles, lists or objects, the union still has a number. A test of the .NET type would be slower and would not tell two arms with the same .NET type apart, such as two closed library types that are one here.
-- A loan of an arm is a reference to its bytes.
+- A loan of an arm is a reference to its bytes, which have the form that the arm type has alone. A loan of the whole union for reading is the number and this reference ([part 3](03-loans-and-releases.md), section 2).
 - `Unknown` as an arm is one `object` with its own number. A text inside of it is not the arm `string`.
 - A union with an arm that is a `ref struct` is one too, and has one field for each arm. If the union is stored, all its arms are, and it is an ordinary value type.
 - `Widen` between two unions copies the number and the bytes of the arms that both have. The payload is written before the number.
@@ -113,11 +115,12 @@ In place, the type is a value with `InlineArray`. Up to 4 elements it is a value
 
 - In place is faster than a block at every size that was measured if the result is written directly to its destination, and slower if .NET returns it (A1 to A7).
 - **Why there is a limit.** A move of 4 KB takes 43 ns and one of 16 KB 190 ns (V9). A thread of the pool has a stack of 1.5 MB. And .NET refuses a value type of 64 KB as an element (V10).
-- **The size** is computed from the inner type to the outer one, and every loan counts with the largest form that it can get: 24 bytes for a slice, a function or an interface value, 16 for every other one. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
+- **The size** is computed from the inner type to the outer one, and every loan counts with the largest form that it can get: 24 bytes for a slice, a function, an interface value or a union, 16 for every other one. So whether an array is a block follows from the types alone, before the forms of loans are chosen. An array of 300 views with one loan is 4,800 bytes and a block.
 - An inner array that is a block counts as one reference in the outer one. An array type is in place or a block in the whole program.
 - **A class or a record that is larger than 32 KB** with this rule: its array types over 64 bytes become blocks, everywhere in the program. This is repeated until none is larger. Marks are only added, so it ends. If one still has 64 KB or more, the program is refused with `CIL_LIMIT`.
-- **Elements with a loan** can be in both forms. In place they can be a `ref struct`. In a block they are stored values.
+- **Elements with a loan** can be in both forms. In place they can be a `ref struct`, if no slice of them exists. In a block they are stored values.
 - `new uint8[4096]()` (`ArrayFill`) is set to zero once, by the instruction for the whole value or by the allocation. If the elements are arrays that are blocks, each gets its own.
+- **An array without elements**, `T[0]`, is a value type without fields, for every `T`. .NET refuses `InlineArray(0)`. It has one byte, its `T` is not stored for its sake, and a slice of it has the length 0.
 - `int32[2][3]` is 6 numbers in a row. An outer array that is a block contains the inner arrays that are in place.
 - A block is copied by a new block, and moved as a pointer.
 
@@ -156,6 +159,10 @@ A generic type of the runtime with small methods that are always inlined. The la
 | `find`, `findLast`, `contains`, `startsWith`, `endsWith` | the functions of .NET for ordinal comparison, which use vector instructions |
 | `compare` | the common beginning is skipped with vector instructions, then one unit decides. Units from D800 on are ordered so that the result is that of characters (X5). |
 | `split` | the places are counted first, then one block is filled. An empty separator fails. |
+| `isEmpty` | the length is 0 |
+| `start`, `end` | the text with the offset 0; with its length |
+| `slice` | first both positions are compared with the text, then the end with the start, each with its error of the specification; then `Substring`. The whole text is given back as it is. |
+| `offset16`, `at16` | the offset of the position, after the test of its text; the position at an offset, or `null` behind the end and between the two units of a pair |
 | `trim` | by a list of the 25 characters of the specification. `Trim()` of .NET has another one. |
 | `upper`, `lower` | `runtime/Case`: .NET for the characters whose mapping in .NET is that of Unicode 17.0, and a table for all others: those that become several, those that .NET leaves alone, and the rule for `Σ` at the end of a word (K16) |
 | `byteCount`, `characterCount` | one pass with vector instructions |
@@ -178,7 +185,10 @@ The entries stand in the order in which they were added, which is the order that
 | `Find` | the number of the entry, or −1. With `fails` a failure with the error for a key that is not there. With `misses` the loan is absent ([part 3](03-loans-and-releases.md), section 4). |
 | `get` with a copy, `has`, `remove`, `replace` | one search |
 | `set` | one search. For an entry that is there, the old value is released first, then the new one is stored, also if the release fails. |
+| `include` | one search. The key is added if it is not there. The answer is whether it was added; a key that is not needed is released. |
+| `exclude` | one search. The answer is whether the key was there. |
 | `clear` | releases the values from the last to the first, after the map is empty. The blocks stay. |
+| `reserve` | new blocks for at least this number of entries, if the present ones are smaller. The entries move together in them, in their order. |
 | loop | the number in the block of entries, over the gaps. Key and value are two references into the entry. No object for the pair (M5). |
 
 - **Hash and equality** are a type parameter of the runtime type, a value type without fields (`runtime/Key`). So the call is known and inlined. Keys are texts, whole numbers and `boolean`.
@@ -210,7 +220,7 @@ The entries stand in the order in which they were added, which is the order that
 
 | Type | Copy |
 | --- | --- |
-| number, text, handle, function without captures, `RegExp` | the bits. For a handle that is a `struct` this says nothing about what the copies have in common. |
+| number, text, handle, `RegExp` | the bits. For a handle that is a `struct` this says nothing about what the copies have in common. |
 | class or record whose fields are all of these | the bits |
 | class or record with a field that needs more | the function of `emit/helper` copies the owned fields in the order of the layout and keeps loans for reading |
 | `Shared`, `Weak` | one owner or one observer more, with the count of section 9 |

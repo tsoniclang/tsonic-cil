@@ -110,7 +110,7 @@ In C# this is `static void tick(ref Pixel p) => p.red += 1;`.
 | `dotnet publish` can find another version of a library | the digests are compared again | `project/project-file` |
 | the stack is limited and an overflow ends the process | releases, texts, patterns: loops where the depth depends on data. Long chains: section 7. | `emit/release`, runtime |
 | the culture of the computer changes texts of numbers and case | functions without a culture, and `InvariantGlobalization` | `project/project-file`, runtime |
-| half of a surrogate pair in a text from a library | it becomes U+FFFD (part 18 of the specification, section 1) | `emit/convert` |
+| half of a surrogate pair in a text from a library | the operation fails. Only in the text of an error of a library it becomes U+FFFD (part 18 of the specification, section 1). | `emit/convert` |
 | .NET does not say on which thread a task ends | the result goes to the loop of the thread that waits | runtime `Loop`, `LibraryTask` |
 | a `Lock` can be taken twice by one thread | a test for the same thread before it, only where the compiler could not prove that the lock is free | `emit/shared` |
 
@@ -123,12 +123,12 @@ What the backend cannot translate ends with a code, a message and the place in t
 | `CIL_LINK` | an external function has no link or two, its link does not fit the closed signature, or the C# file does not have the declared function | `selection/links`, `libraries/native` |
 | `CIL_EXPORT` | a function for callers in C# has an input or a result that has no form there | `selection/exports` |
 | `CIL_LIMIT` | a value has 64 KB or more, or can become as large and its size is not known; a loan would have to be stored, and the object in which it points is not known | `layout/size`, `layout/loan-stored` |
-| `CIL_VERSION` | the SDK or the platform is not supported, or two versions of one assembly are needed. A .NET program can load only one. | `command/describe`, `libraries/find` |
+| `CIL_VERSION` | the SDK or the platform is not supported, two versions of one assembly are needed, or an assembly has a name of ours (`Tsonic.Program`). A .NET program can load only one of each name. | `command/describe`, `libraries/find` |
 | `CIL_UNSUPPORTED` | the feature is not written yet. The message names it. | `selection/diagnostic` |
 
 **Limits of .NET that a program can meet when it runs.** A list, an array or the entries of a map have at most 2,147,483,591 elements, and a text about 1,073,741,791 units. A program that needs more ends as with every lack of memory. So does a recursion that is too deep. Neither is an error that a program can catch.
 
-**Not offered here.** A caller in C# before the slice for it. Classes of a program that derive from a class of a library: never. Functions of the program as inputs of a library, generic classes of a library with interfaces, and asynchronous functions of a library: until part 14 of the specification supports them ([part 6](lld/06-libraries.md)).
+**Not offered here.** A caller in C# before the slice for it. Classes of a program that derive from a class of a library: never. Functions of the program as inputs of a library, generic classes of a library with a type of the program, and asynchronous functions of a library: until part 14 of the specification supports them ([part 6](lld/06-libraries.md)).
 
 ## 6. State
 

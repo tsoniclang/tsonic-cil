@@ -31,7 +31,7 @@ The object of a body, `Frame` below, is a class of the output that derives from 
 
 | What lives on | How |
 | --- | --- |
-| an owned input or local | the value, moved into a field of the object and back |
+| an owned input or local | the value, moved into a field of the object and back. If it has a loan, which can only be one of a constant, its type is stored (rule R1 of [part 3](03-loans-and-releases.md)). |
 | a receiver, an input or a capture that is lent | never. The language allows its use only before the first wait. |
 | a temporary that is lent to a call with a later input that waits, `use(new P(1), await step())` | the temporary, and the indexes with which the loan was made. After the wait the loan is made again from the new place. No call and no index is computed twice. `Program` says which place it is. No other loan crosses a wait. |
 | the value of a `return` that waits for a finalizer, a pending error | a field |
@@ -174,9 +174,9 @@ The language has no way to start a thread, and this backend adds none. The const
             void:       Start.Run() runs the loop only if a source is registered
             leave zero
         } finally { close what is left, run the releases that belong to this thread, end the loop }
-    } catch (Exception) { Start.Uncaught(error); leave one }
+    } filter (Fault.Take) { Start.Uncaught(error); leave one }
 
-- An error before the first wait, one after it, and one of the cleanup reach the same `catch`. The last one is reported.
+- An error before the first wait, one after it, and one of the cleanup reach the same `catch`. The last one is reported. Its filter is that of every handler ([part 4](04-functions.md), section 11): the text of an error of a library is read at the throw, and a lack of memory is not caught.
 - **`Start.Uncaught`** writes out what is in the output buffer, then `Error: ` with the text to the error output, and the line `    at path:line:column` if the error has a place. The exit code is 1.
 - **A wait that nothing can end.** If the task of `main` has not ended, the queue is empty and no source is registered, no entry can ever come. `Start.Run` ends this with an error through the same `catch`. The three are tested under the lock of the queue. There is no time limit.
 - The start never blocks on a task of .NET whose continuation needs this loop.

@@ -39,6 +39,7 @@ What `tsonic-cil` adds to the command line of the shared compiler. [Part 21](htt
 | Function of `Target` | Here |
 | --- | --- |
 | `name`, `program`, `ending` | `cil`, `tsonic-cil` with its version, `.cs` |
+| `input` | the bytes of a file as `InputBytes` of this backend, a `uint8[]` that is taken over |
 | `configure` | the fields of section 2 |
 | `installed` | the packages in `obj/project.assets.json`, with their folders |
 | `describe` | the reader of [part 6](06-libraries.md), for the assemblies of the namespaces that are asked for; the assembly of the C# files |

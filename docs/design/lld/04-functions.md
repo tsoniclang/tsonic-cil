@@ -139,6 +139,16 @@ So `each(items, (x) => { total += x; })` allocates nothing, although the input i
 
 Each `Delivery` gives one sealed class of `Face`, with one method for each function of the interface, and one object. An owned value is in an object of its own, a `@reference` object is used as it is.
 
+`Face` has two methods more, for a value that is owned. The functions of the program call them and never ask which class it is:
+
+| Method | Answer |
+| --- | --- |
+| `ref byte Lend(ref object value)` | the address for the lent form. For a class that is a value it is that of the data in the object. For a `@reference` class it is that of the field `value` itself, because its functions take the slot with the reference. |
+| `void Drop(object value)` | releases the value: its hook and its parts. It exists if one of the classes of this interface has something to release. |
+
+    const o: Shape = b ? new Tile(1) : new Dot(2);      // Tile is a `@reference` class, Dot is not
+    read(o);                                            // `Lend`, then the call
+
 - Against C# (F15): a class behind a .NET interface needs a search in the table of interfaces of the object, ours is found directly. A `struct` of C# becomes an object at each conversion.
 - A value that is lent as an interface needs no object: `draw(tile)` with `s: Shape` passes the address of `tile`. So `tile` needs an address, also if it is small. All functions that one call of an interface can reach have the same forms for their inputs and results.
 - `mut<Shape>` is a reference to a slot of the second form. The compiler guarantees that such a slot exists.
@@ -156,8 +166,10 @@ Each `Delivery` gives one sealed class of `Face`, with one method for each funct
 
 | When | Form |
 | --- | --- |
-| the finalizer ends normally or with an error, and does not wait | a `finally` region of .NET, without a cost that can be measured (E6) |
-| it can leave by itself (`return`, `break`), or waits | a `catch` region stores the error in `pending`, and every way out stores a number and its value. Then the finalizer runs as ordinary code and goes on by the number, with the rows `continuations` of the operation. A new way out takes its own releases, which include a pending value that nobody gets any more. |
+| the finalizer ends normally or with an error, and neither it nor the protected body waits or gives an item (`yield`) | a `finally` region of .NET, without a cost that can be measured (E6) |
+| the finalizer can leave by itself (`return`, `break`), or it or the protected body waits or gives an item | a `catch` region stores the error in `pending`, and every way out stores a number and its value. Then the finalizer runs as ordinary code and goes on by the number, with the rows `continuations` of the operation. A new way out takes its own releases, which include a pending value that nobody gets any more. |
+
+A body leaves its regions at every wait, and a `finally` region would run each time: `try { await pause(); return 1; } finally { note(); }`. A `fault` region does not run then (K11). So the form is chosen while the program is compiled, and no region asks at run time why it is left.
 
 The second form is what C# does for `await` in a `finally`. IL does not allow a jump out of a `finally` region. Each finalizer in another one keeps its own number.
 
@@ -188,8 +200,8 @@ The loop is the `Loop` of the core. `emit/iterate` writes how it goes on. There 
 | Operation | Output |
 | --- | --- |
 | `Unpack` | the fields are moved into their slots in the order of the layout. No hook runs. For a value in a slot that nothing else reads, a slot can stand for the field itself. |
-| `UnpackList` of an array | the named elements are moved to their slots, the others to `tail` or `skipped` |
-| `UnpackList` of a list | `count` gets the number of elements. A named slot has the type `T \| null` and gets the element or nothing. `tail` gets the block of the list: the elements behind the pattern move to its beginning in one pass, the freed places are set to zero. `skipped` gets a list of the elements in gaps, only if they have a release. |
+| `UnpackList` of an array | the named elements are moved to their slots, the others to `tail` or `skipped`, which are lists |
+| `UnpackList` of a list | `count` gets the number of elements. A named slot has the type `T \| null` and gets the element or nothing. `tail` gets the block of the list: the elements behind the pattern move to its beginning in one pass, the freed places are set to zero. `skipped` gets a list of the elements in gaps and, if there is no rest, of those behind the last position, in their order, only if they have a release. |
 | `Split` | one comparison of `at` with the count, then two spans, or two stored slices with one object. Both halves have the access of the source. |
 | `SharedStep` | the offset, or a branch on the arm that gives the address ([part 2](02-values.md), section 3) |
 | `Test` with several arms | [part 2](02-values.md), section 4 |
@@ -207,6 +219,7 @@ An error is a .NET exception of the class `Fault` of the runtime. It has a text 
 - **Checks** of an index, a divisor, a shift, a conversion are a comparison, and a call that never returns, with the place as path, line and column. The call stands beside the check, so open values on the stack do not have to be saved. The native compiler moves it to the end of the method, because a `throw` follows it. Each error of the language has a method in `Fault` with its fixed text.
 - **`new Error(text)`** is a `Fault` with this text and without a place. **`error.message`** reads its field. It copies nothing and runs no code of a library. `throw error` with a caught error throws the same object again.
 - **An error of a library** needs no region around the call, which would cost 2 ns for each call, because it prevents inlining (E5, E8). The exception is turned into a `Fault` by the **filter** of the handler that catches it. .NET runs filters at the moment of the throw, before any `fault` or `finally` region on the way. So the text is read when the error arrives (K12). Half of a pair in it becomes U+FFFD. If the library fails while its text is read, the text is the name of the exception class. A filter must not fail, because .NET would then ignore the handler.
+- **Every `catch` region has this filter**: that of a handler, that which keeps an error in `pending`, that around the cleanup of a return ([part 3](03-loans-and-releases.md), section 8), and that of the entry. So the text is always the one at the throw, and none of them takes what the next point excludes.
 - `finally` and releases never see which kind of exception passes.
 - **Not caught:** a lack of memory, a stack that is too deep, and a broken assembly. The filter answers no for them. They end the program.
 - **An uncaught error** writes `Error: ` with the text, and the place if there is one, to the error output, and the exit code is 1 ([part 5](05-tasks-and-threads.md), section 11).

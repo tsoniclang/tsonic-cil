@@ -19,22 +19,36 @@ The compiler has proved all loans and has written down every release. This part 
 
 ## 2. The forms of a loan
 
-A loan is a place and sometimes one thing more: a slice has a length, a loan of an interface value or of a function has the object with the code. There is one rule for all of them:
+A loan is a place and sometimes one thing more: a slice has a length, a loan of an interface value or of a function has the object with the code, and a loan of a union for reading has the number of the arm. There is one rule for all of them:
 
 | Form | .NET | When |
 | --- | --- | --- |
-| **reference** | `T&`; `Span<T>`; a reference and the code | the usual one. It can be only on the stack. |
-| **stored** | the containing object, the distance of the place from its beginning, and the length or the code | the loan is, or can become, part of an object |
+| **reference** | `T&`; `Span<T>`; a reference and the code; a reference and a number | the usual one. It can be only on the stack. |
+| **stored** | the containing object, the distance of the place from its beginning, and the length, the code or the number | the loan is, or can become, part of an object |
 | **value** | the bits of `T` | a loan for reading whose address nobody needs |
 
     struct Stored<T>      { object owner; nint offset; }
     struct StoredSlice<T> { object owner; nint offset; int length; }
     struct StoredCode     { object owner; nint offset; Code code; }
+    struct StoredArm      { object owner; nint offset; uint arm; }
 
 - **From stored to reference:** one addition at each use (V7). The reference is not kept.
 - **From reference to stored: impossible**, because .NET does not say in which object a reference points. So a loan that will be stored has this form from its origin on. Section 3 finds these loans before any form is chosen.
 - `mut<T>` is never a value. For a `@reference` class it is a reference to the slot, because the borrower can replace the whole object. `mut<Slice<T>>` is the slice itself.
 - A loan as a value is no copy in the sense of the language: the borrower releases nothing, and nobody can change the place meanwhile.
+
+**A loan of a union for reading** is the number of the arm and a reference to the value of the arm, not a reference to a union:
+
+    ref struct { uint arm; ref byte value; }
+
+    function f(x: A): borrow<A | B, x> { return x; }
+
+- `x` is a plain `A`, and nowhere is there a union with its number. So the loan gets the number of `A`, which is a constant, and the reference to `x`. Nothing is copied, and the loan names the original, also for a comparison of identity.
+- From a place with a union it gets the number that stands there and the address of this arm. Nobody can change the arm while the loan lives.
+- `Widen` between two such loans does nothing, because an arm has the same number in every union ([part 2](02-values.md), section 4). `Test` compares the number. After it the reference is the loan of the arm.
+- For `A | B | null` the number 0 says that nothing is there.
+- It has the form of a value by question 3 of section 3, as every loan, if the whole union has at most 16 bytes and nobody needs an address.
+- `mut<A | B>` is a reference to the place with the union, because the borrower can store another arm. The language does not let it go through `Widen`.
 
 **The containing object.** `emit/place` follows a place step by step and always knows the object and the distance. The object is that of the storage in which the place really is, never that of a handle or of a copy on the stack.
 
@@ -53,6 +67,7 @@ A loan is a place and sometimes one thing more: a slice has a length, a loan of 
 | `TargetStep` of a loan that is a reference | not known. Section 3 excludes it. | |
 | module constant | a cell or a block that the initializer of the assembly makes | |
 | `ref` or `Span` from a library | not known | |
+| input that is lent by a caller in C# ([part 6](06-libraries.md), section 11) | not known | |
 
 - **A loan that has to be stored and whose object is not known is refused** with `CIL_LIMIT`, at the place where it is made, and the place where it is stored is named. Nothing is copied to make it fit.
 - **A part of a slice** is computed with numbers: the same object, `offset + start * size`, `end - start`. No reference is made for it. So an empty part, also behind the last element, is right and is never read (K4).
@@ -70,7 +85,7 @@ Four questions, in this order. Each one uses only answers of the ones before.
 
 **2. Which loans need an address?** A loan needs one if
 
-- it is `mut`, or a slice, or a loan of an interface value or of a function, or its type is larger than 16 bytes, has an `Atomic` in place, or is a value of a library whose size is not known;
+- it is `mut`, or a slice, or a loan of an interface value or of a function, or an input of a function for callers in C#, or its type is larger than 16 bytes, has an `Atomic` in place, or is a value of a library whose size is not known;
 - or somebody compares or keeps the place and not the value (`compared` of `LoanFlow`);
 - **or a loan that is made from it needs one**, and the step between the two does not go into another object.
 
@@ -86,20 +101,36 @@ The last point goes backwards over the whole program, along the edges of `LoanFl
 
 | | If | then |
 | --- | --- | --- |
-| R1 | a value of type `T`, or the bits of a loan that is a value, is an element of a list, a value in a map, an element of an array that is a block, the content of a cell, a capture in an object, or the value of an interface value that is owned | `T` is stored |
+| R1 | a value of type `T`, or the bits of a loan that is a value, is in an object or is the element of a slice. The places are listed below. | `T` is stored |
 | R2 | `T` is stored | every type with a loan directly in it (field, arm, `T \| null`, element of an array in place) is stored, and every loan in it that cannot be a value has the stored form |
 | R3 | a loan has the stored form | the loans that it is made from have it too, unless the step between them goes into another object. Backwards as in question 2. |
 | R4 | such a loan is made from a slot | the slot gets a cell. A slot that begins again in each round of a loop gets a new cell in each round. |
 | R5 | a function value can outlive its frame, or its slot has a cell | its captures are in an object |
 
+**The places of R1:**
+
+- an element of a list, a value in a map, an element of an array that is a block;
+- the content of a cell, a capture in an object, the value of an interface value that is owned;
+- a field of a `@reference` object, the content of a `Shared` or a `Mutex`;
+- a slot that is saved in the object of a task or a sequence, and the result of a task or an item of a sequence that is an object;
+- an element of an array in place, if a slice of such elements exists: .NET allows no `ref struct` as the type argument of `Span`.
+
+The third and the fourth line are only for loans that depend on nothing, which are those of constants of modules ([part 6 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/06-closures.md)). The language refuses all others there:
+
+    const LIMITS: int32[3] = [1, 2, 3];
+    new Shared<View>(new View(LIMITS));      // `View` is stored, and `LIMITS` stands in a cell
+
 - A type that is not stored and has a loan that is a reference is a `ref struct`. A stored type is an ordinary value type. A type **around** a stored type is not stored for that reason: a `ref struct` can contain ordinary values.
 - A type has one form in the whole program. If one list of `View` exists, `View` has stored loans everywhere.
-- `@reference` objects, `Shared`, `Mutex`, tasks and sequences never hold a loan (`OWNERSHIP.md` of the specification). They need no rule here.
-- The generic types of the runtime (`List`, `Map`, `Nullable`, `Shared`) get only stored or loan-free types, because R1 has reached them. So the rule of .NET that a `ref struct` cannot be a type argument is never in the way.
+- The generic types of the runtime and of .NET (`List`, `Map`, `Nullable`, `Shared`, `Mutex`, `Span`) get only stored or loan-free types, because R1 has reached them. So the rule of .NET that a `ref struct` cannot be a type argument is never in the way.
 
 **Example.** `View` has a slice, 24 bytes in stored form. `View[2][100]`, two rows of 100, is 4,800 bytes and larger than the limit. By question 1, `View[100]` is 2,400 bytes and stays in place, and the outer array is a block. By R1 `View[100]` is stored, by R2 `View` and its slice. By R3 and R4, the list or the slot that the slice comes from gives its object.
 
 C# puts every variable that a lambda uses into an object. We do this only by R4 and R5 (F10).
+
+**Functions for callers in C#.** Their lent inputs are references, and the object behind them is not known. A function that would have to store one of them is refused with `CIL_LIMIT` at the place where the loan is stored:
+
+    export function keep(a: Slice<int32>): int32 { const l: View[] = [new View(a)]; … }
 
 **External functions.** A `mut` input is a managed reference to the place of the caller, and the function sees and changes this place. A lent input is a reference or a value as the link says ([part 6](06-libraries.md), section 5). A lent result is a reference or a span, never a value: the origin in the text of the description says to which input it belongs. If such a result would have to be stored, it is refused, because its object is not known.
 
@@ -113,10 +144,12 @@ C# puts every variable that a lambda uses into an object. We do this only by R4 
 | value | the value `V \| null` in the form of [part 2](02-values.md), section 4 |
 | stored | the stored form, with a null object if nothing is there |
 | slice | the span and a boolean, because an empty slice exists |
+| union | the number 0 if nothing is there |
 
 - **`Find` with `misses`** gives such a loan for `m.get(key)`: one search, then the reference into the entry or null. The core writes it as `Find`, a test and one of two loans; the test and the choice cost one comparison of the entry number.
 - A test for `null` compares the reference with null (`ldc.i4.0`, `conv.u`, `ceq`). After it the same reference is the loan of `V`.
-- **A loan of a place with `T | null` inside** is another thing: `mut<T | null>` is a reference to the place, and through it the place can become empty or full.
+- **A loan for reading of a place with `T | null` inside** has this form too: the reference to the value inside if the place has one, else null. So `f(x: A): borrow<A | null, x> { return x; }` gives the reference to `x`, and `Widen` does nothing.
+- **`mut<T | null>`** is another thing: a reference to the place, and through it the place can become empty or full.
 - A loan for change that can be missing does not exist in the language.
 
 ## 5. Checks of loans
@@ -145,7 +178,7 @@ What the native compiler sees:
       .try { … release the old value … leave next } finally { … store the new value … endfinally }
       next:
 
-  The store stands once and runs on both ways. Its value is already computed, so it cannot fail. The flag of the place is set there too. The region around counts the state after this store and not the one before (K6). The region is written only if `Program` says that a release here can fail and the closed type has something to do. It costs nothing measurable (E13).
+  A release never waits (CLOSE01), so the region is not left in between. The store stands once and runs on both ways. Its value is already computed, so it cannot fail. The flag of the place is set there too. The region around counts the state after this store and not the one before (K6). The region is written only if `Program` says that a release here can fail and the closed type has something to do. It costs about 0.5 ns (E13).
 - **`builtReplaceValue`** reads the whole place, writes the new value and gives the old one. Its loan needs no address of its own: the operation works on the place. Nothing is released.
 - **`builtExchange`** is in [part 2](02-values.md), section 5. Both elements stay owned by the same array, so nothing is released and no flag changes.
 - **`Unpack` and `UnpackList`** move the parts into their slots ([part 4](04-functions.md), section 10). The old value is empty afterwards as after a `Move`.
@@ -193,7 +226,7 @@ The closing of a task or a sequence can end with an error. Then the rest of the 
 
 - The rest of the list is in one more region around this release. In .NET an error in a `fault` or `finally` region replaces the one that is on its way, which is the rule of the language: the last error wins. If the body fails with E and two releases then fail with A and B, both releases have run and the program sees B.
 - The `released` edge says what the scopes around see: at the end of a scope the scope is gone; at a `Leave` all scopes that it leaves are gone; at a `Write` the new value is stored; at an operation such as `clear` it is complete.
-- **A result that nobody gets.** A return has stored its result, and then a release on the way out fails. The caller gets the error, so the result is released where the error stops, by the exit for the edge `(return, released)`. This list stands in a `catch` around the cleanup of the return. It releases and throws the same error again (`rethrow`). If the error stops at a handler of the body, the `catch` is inside of the region of this handler, before the handler begins. It is never written into the handler itself, because that also gets other errors. If the release of the result fails too, its error goes on.
+- **A result that nobody gets.** A return has stored its result, and then a release on the way out fails. The caller gets the error, so the result is released where the error stops, by the exit for the edge `(return, released)`. This list stands in a `catch` around the cleanup of the return. It has the filter of [part 4](04-functions.md), section 11, so the error is a `Fault` with its text from the throw. It releases and throws this `Fault`. If the error stops at a handler of the body, the `catch` is inside of the region of this handler, before the handler begins. It is never written into the handler itself, because that also gets other errors. If the release of the result fails too, its error goes on.
 - A result at an address of the caller is released in the same way through this address, and the caller does not look at the place after a failure.
 - `fault` regions cannot hold this list, because the exits of the other errors of the scope are different.
 
@@ -227,5 +260,6 @@ The groups are in [part 8](08-tests.md). For this part:
 - `programs/loans` with a collection at every allocation (`DOTNET_GCStress=1`, works with the released runtime and the JIT), and natively while a second thread collects all the time.
 - `programs/releases`: for each kind of way out the order of all releases, compared with the interpreter of the compiler. An error followed by two releases that fail, in one function, through 50 calls and while a task closes. A conditional move in alternate rounds of a loop. A replacement whose release fails, followed by a second one. Both orders of acquisition with a shared end. A result that nobody gets, with and without a handler, also in a finalizer.
 - `programs/releases`: a chain, a tree and a deep tree with work after each child, by the decision of section 9.
+- `programs/loans`: slices and `split` of an array in place whose elements have a loan; a loan of a constant in a `Shared`, a `Mutex`, a `@reference` object, a task and across an `await` and a `yield`; `borrow<A | B>` from an `A`, from a union and from a wider one, with a comparison of identity against the original.
 - `libraries`: a C# function with a `ref` input changes the variable of the program, and one that returns a `ref` or a `Span` gives the place itself.
 - `cases`: the shared cases with a recorded order of releases.
