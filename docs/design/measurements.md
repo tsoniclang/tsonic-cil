@@ -7,13 +7,13 @@
 - **A time** is that of one operation, or of one element or unit where the row says so. Each case runs once to warm up and then five times, and the best time counts. The numbers compare forms with each other, on this machine. Differences below 15% say nothing.
 - **Bytes** are what the collector gave out for one operation.
 - **Date.** 2026-12-23, except for the rows with the programs `shapes` and `shapes2`, which are of 2026-12-22.
-- **Programs.** They are written by hand in C# and IL and have the planned form. They are not output of this compiler. The last column names the folder or file. They lie in `.temp/` of the worktree of the branch `native-backend`, `shapes` and `shapes2` in the folder of the first analysis, so they are not in the repository. A slice that builds a form adds its program to `test/cost`.
+- **Programs.** They are written by hand in C# and IL and have the planned form. They are not output of this compiler. The last column names the folder or file, and says "not kept" because none is in the repository. They lie in `.temp/` of the worktree of the branch `native-backend`, `shapes` and `shapes2` in the folder of the first analysis. A slice that builds a form adds its program to `test/cost`.
 
 ## 2. Results
 
 ### Values
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | V1 | `int32 \| null`, made and tested in one function: value and boolean; boolean first; `Nullable<int>` | 1.41; 1.67; 0.51 ns | limits |
 | V2 | the same through a call: boolean first; `Nullable<int>` | 2.62; 2.18 ns | limits |
@@ -29,7 +29,7 @@
 
 ### Fixed arrays of `int32`, made in one function and read in another
 
-| Id | Elements | In place, returned by .NET | In place, at an address | Heap | Program |
+| Id | Elements | In place, returned by .NET | In place, at an address | Heap | Program (not kept) |
 | --- | ---: | ---: | ---: | ---: | --- |
 | A1 | 2 | 6.4 ns | 2.3 ns | 4.2 to 5.3 ns, 32 B | forms/Arrays, Arrays2 |
 | A2 | 4 | 6.8 ns | 2.1 ns | 5.5 to 7.2 ns, 40 B | the same |
@@ -41,7 +41,7 @@
 
 ### Lists
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | L1 | `add` of `int32`: `List<int>`; ours for one type; ours generic | 4.66; 2.26; 1.92 ns, 8.4 B | forms/Lists |
 | L2 | `add` of `string`: the same | 7.32; 6.33; 5.83 ns, 16.8 B | forms/Lists |
@@ -52,7 +52,7 @@
 
 ### Maps
 
-| Id | What | `Dictionary` | Ours | Program |
+| Id | What | `Dictionary` | Ours | Program (not kept) |
 | --- | --- | --- | --- | --- |
 | M1 | count 200,000 words | 47.5 ns with two searches, 27.3 ns with one | 24.7 ns; 31.7 ns with the hash of .NET | forms/Maps |
 | M2 | find a word | 26.0 ns | 19.2 ns | forms/Maps |
@@ -63,7 +63,7 @@
 
 ### Generics, functions, results
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | F1 | read texts of a list: one method for each type; .NET generic | 0.51; 0.50 ns | forms/Lists |
 | F2 | count equal texts: one method for each type; shared body of .NET | 0.90; 2.05 ns | forms/Lists |
@@ -83,7 +83,7 @@
 
 ### Loops
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | P1 | own class with `count` and `at`: known; as an interface value | 0.72; 1.23 ns | loops |
 | P2 | C#: `IReadOnlyList<int>` with an index; `IEnumerable<int>` of an own class | 2.38; 6.42 ns | loops |
@@ -92,7 +92,7 @@
 
 ### Errors, releases, constants
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | E1 | parser without a failure, for each character: exceptions; error as a result | 2.41; 3.31 ns | forms/Errors |
 | E2 | the same with a failure 9 calls deep | 9,432 ns, 520 B; 62 ns, 24 B | forms/Errors |
@@ -111,7 +111,7 @@
 
 ### Tasks and threads
 
-| Id | Two async functions, 2,000,000 times | Nothing waits | One wait | Program |
+| Id | Two async functions, 2,000,000 times | Nothing waits | One wait | Program (not kept) |
 | --- | --- | ---: | ---: | --- |
 | T1 | an object at the first wait | 0.22 ns, 0 B | 23.3 ns, 160 B | rasync/Late |
 | T2 | an object for each task from the start | 10.0 to 11.5 ns, 128 B | 20.9 to 24.1 ns, 168 B | rasync/Tasks |
@@ -120,7 +120,7 @@
 | T5 | `async Task` of the runtime of .NET 11 (`runtime-async=on`, no preview switch) | 11.0 to 11.2 ns, 72 B | 97 to 111 ns, 328 B | rasync/Tasks |
 | T6 | `async ValueTask` of the runtime | 9.3 to 9.4 ns, 0 B | 108 to 112 ns, 328 B | rasync/Tasks |
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | T7 | next step through the own queue of a thread; through the pool | 9.7; 151 ns | loop |
 | T8 | from the pool to a loop that sleeps | 720 ns | loop |
@@ -129,7 +129,7 @@
 
 ### Text
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | X1 | each character, for each unit: own code; `EnumerateRunes`; positions | 0.68; 1.94; 0.68 ns | forms/Texts |
 | X2 | join 100,000 parts, for each part: sizes first; `StringBuilder` | 4.6; 14.4 ns, 17.8; 35.8 B | forms/Texts |
@@ -140,7 +140,7 @@
 
 ### Building and reading
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | O1 | 2,500 functions, about 30,000 lines of IL: assembly and debug file; IL text; `ilasm` | 3; 3; 71 ms | writer, outil |
 | O2 | 25,000 functions: the same | 33 to 37; 40; 1,320 to 1,360 ms | writer, outil |
@@ -152,7 +152,7 @@
 
 ### Tried for correctness
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | K1 | stored loans and stored slices into an array in place, inside a list, a cell, a `@reference` object and an entry of a map, kept in a list and in an arm of a union: 1,000 of them, 20 collections, changed through the loans | right, native and with the JIT | stored |
 | K2 | the same with a collection at every allocation (`DOTNET_GCStress=1`, JIT) | right | stored |
@@ -173,7 +173,7 @@
 
 ### Counted in .NET 11
 
-| Id | What | Result | Program |
+| Id | What | Result | Program (not kept) |
 | --- | --- | --- | --- |
 | N1 | types with a name of the language | `System.Index`, `System.Threading.Mutex`, `System.Threading.Tasks.Task` | names |
 | N2 | public types with `IEnumerable<T>` | 121, of which 23 have an index | reader |
