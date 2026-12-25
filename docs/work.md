@@ -25,7 +25,7 @@ Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` a
 
 **Size.** The backend for JavaScript has about 11,600 lines in `src`. This one is expected to have 13,000 to 15,000 with `metadata`, the runtime about 3,000 lines of C# without the engine for patterns, and the reader about 2,000. These are estimates.
 
-**Slice 2 in detail.** What the newer compiler asks for. The forms of the language that came last need little here, and [part 4](design/lld/04-functions.md) has them: `do`, labels, `**`, `>>>`, `switch` over values, records and lists with `...`, `insert`, `replaceAll` with a text, several constructors and methods of one name, constants of a class, loops that wait:
+**Slice 2 in detail.** Check these forms against [part 4](design/lld/04-functions.md): `do`, labels, `**`, `>>>`, `switch` over values, records and lists with `...`, `insert`, `replaceAll` with a text, several constructors and methods of one name, constants of a class, loops that wait:
 
 | Change | Where |
 | --- | --- |
@@ -46,6 +46,10 @@ Slices 8 and 9 can change places. The reader in slice 11 needs only `metadata` a
 | `layout/shape`, for records | an internal error `Expected a class` | the same refusal, until slice 5 |
 | `emit/compute` | the last `else` names a wrong reason for an operation that it does not know | the name of the operation |
 | `selection/diagnostic` | `CIL01`, `CIL02` | the five codes of [HLD, section 5](design/HLD.md#5-limits-and-refusals). `Refusal`, `siteOf` and `unsupported("CIL", …)` come from `@program/refusal`, and only the other four codes and their texts stay here. |
+| `src/index`, `compiler/target.d.ts` | the caller sets the name and supplies manual references. The declaration lists only `CIL02`, although `CIL01` also occurs | Match the [package interface](design/HLD.md#6-state) to the checked assembly identity, links, site and refusal codes. Test the declarations against emitted results, including a missing link and an oversized value. |
+| `emit/source` | uses `nesting(code)` | use `lateNesting(contents, code)` and `spares`, preserving an empty evaluation stack at each protected region |
+| `test/cases.test.mjs`, `test/support/compile.mjs` | a local loop takes certain thrown messages as pending | use `calledCases` and `runCalls` of the shared runner with a CIL adapter. Only a matching `CIL_UNSUPPORTED` may wait. Exceptions fail the test. |
+| `scripts/runtime.mjs`, `test/support/dotnet.mjs`, `test/support/host.mjs` | the host and builds have no enforced common resource limits | bound the lifetime, memory, swap, processes and CPUs of each build and run, including the persistent host, as [part 8](design/lld/08-tests.md#7-limits-of-a-run) requires |
 | `emit/source` (`last`) | takes the last result slot for the address of the result | `directResult` ([part 4](design/lld/04-functions.md#5-calls-and-results)) |
 | `src/runtime/catalog` | `Bounds` of `Fault.cs` is missing, and no test compares the two | a test in the group `runtime` |
 | `src/index` | an entry that returns a task is refused as an unknown type | `CIL_UNSUPPORTED` with the name of the feature, until slice 9 |
@@ -89,7 +93,7 @@ An answer that is the same for every backend is given once, by the shared compil
 
 | Risk | What limits it |
 | --- | --- |
-| Overlapping bytes, addresses of elements and stored loans are valid for .NET and not verifiable. A later version could treat them differently. | the version is pinned; the programs of the group `programs` run for each new one, with collections |
+| Overlapping bytes, addresses of elements and stored loans are valid for .NET and not verifiable. A change of SDK can change these rules. | the version is pinned; the programs of the group `programs` run for each new one, with collections |
 | A stored loan with a wrong distance reads other memory without an error | distances are made only in `emit/place`; the proofs of part 3 with `DOTNET_GCStress=1` |
 | The native compiler leaves a method out and only prints a line (K10) | links are compared before, digests again before `publish`, and a warning fails a test |
 | The loop is our own scheduler: a lost wake-up stops a program | one lock for the queue, the sleep and the sources; `runtime` tests with several threads |

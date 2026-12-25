@@ -13,6 +13,8 @@ The backend turns a checked `Program` of the shared compiler into a program for 
 
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate JavaScript, Node or another target. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
+The packages behind `node:` and `js:` supply the [common library contracts](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/16-our-libraries.md). They implement the specified Node and JavaScript results using .NET facilities. The backend and its runtime have no special knowledge of these packages. The [library notes](../node.md) identify candidate .NET calls and the differences to test.
+
 **Second condition: the tools of the platform build.** It is that of the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md#second-condition-the-tools-of-the-platform-build). For this backend the tools are `dotnet` and NativeAOT.
 
 What follows from native first here:
@@ -45,7 +47,7 @@ The language, its rules and the shared compiler are described only in [`tsonic/s
 | the command `tsonic-cil` | `command` | the target for the shared command line | [7](lld/07-command.md) |
 | proof | `test` | | [8](lld/08-tests.md) |
 
-The seven folders of `src` and their order are those of every target (section 9 of the [HLD](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md) of the compiler). `metadata` exists only here: the printer writes assemblies, the reader of libraries reads them, and neither may import the other.
+In a build, selection resolves assembly and method references before layout chooses their IL representations. The import order is a separate constraint. The seven folders of `src` and their import order are those of every target (section 9 of the [HLD](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md) of the compiler). `metadata` exists only here: the printer writes assemblies, the reader of libraries reads them, and neither may import the other.
 
 **Example.**
 
@@ -135,7 +137,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what exists. State of 2026-12-24, commit `8d6e32cc5`.
+The design describes the finished backend. This table lists what the implementation supports. [Remaining corrections](../work.md#2-corrections-of-the-code) include the refusal paths of section 5 and validation of manual links.
 
 | Part of the specification | Built | Not built |
 | --- | --- | --- |
@@ -162,8 +164,6 @@ The other parts describe the finished backend. This table says what exists. Stat
 | runtime | errors with a text, numbers with checks, start | everything else |
 | tests | structure, printer, layout, shared cases with the JIT | native programs in the suite, the runtime for itself, libraries, command |
 
+**Package interface for manual links.** A JavaScript caller starts with `createOptions(name)`. Each `referAssembly(options, name, major, high, low)` supplies an assembly name, its major version and the two halves of the public key token, both zero for an unsigned assembly. Each `linkFunction(options, id, assembly, space, type, method)` maps an external id to a static method. `emitCil(program, options)` returns either the project with assembly and debug bytes, project text and exports, or a diagnostic. The caller supplies the project name in this interface. The finished command uses the fixed assembly identity and the checked links of [part 6](lld/06-libraries.md#7-links-and-calls).
+
 The order of the work is in [`docs/work.md`](../work.md).
-
-## 7. Open decisions
-
-None.
